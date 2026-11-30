@@ -1,44 +1,45 @@
 # Turret AprilTag Tracking Troubleshooting
 
-Start with **State**, **Selected tx (deg)**, **Ticks from center**, and **Motor power** on the Driver Station. Use **New Turret - AprilTag Tracking** and keep the shooter empty during testing. Release **gamepad 1 left bumper** and press **STOP** if the turret heads toward the frame or pulls on its cable.
+Start with **State**, **Selected tx (deg)**, **Turret command**, and the two **Servo command** readings. Keep the shooter empty. If the servos fight, buzz continuously, or pull on the camera cable, release the bumper and stop the test. Turn off robot power before adjusting the linkage.
 
-For wiring, pipeline settings, and first-time encoder calibration, see the [setup guide](README.md).
+For wiring, camera settings, and calibration, see the [setup guide](README.md).
 
-## The OpMode is missing or fails during INIT
+## The OpMode is missing or fails at INIT
 
 | Symptom | What to check |
 | --- | --- |
-| **New Turret - AprilTag Tracking** is missing | Check for Android Studio build errors. Deploy the current TeamCode to the Control Hub and look under TeleOp. The older **Turret April Tag Align** test is a different OpMode. |
-| INIT fails with an error naming `turret` | In the active Driver Station configuration, check that the actual motor port is configured as a motor named `turret`. Check the hub and port number. |
-| INIT fails with an error naming `limelight` | Check the data cable and blue USB port. Give the camera time to boot, rescan if necessary, and check that the active configuration has an **Ethernet Device** named `limelight`. [Limelight 3A FTC quick start](https://docs.limelightvision.io/docs/docs-limelight/getting-started/limelight-3a#5-setup-process) |
+| **New Turret - AprilTag Tracking** is missing | Check the Android Studio build and redeploy the Robot Controller app. Look under TeleOp for the exact name. |
+| INIT names `turretServo1` or `turretServo2` in an error | Check the active configuration for both matching names on separate **Servo** ports. The old `turret` motor entry is no longer used for this OpMode. |
+| INIT names `limelight` in an error | Check the blue USB port and data cable. Wait for the camera to boot and check that the active configuration has an **Ethernet Device** named `limelight`. [Limelight 3A FTC quick start](https://docs.limelightvision.io/docs/docs-limelight/getting-started/limelight-3a#5-setup-process) |
 
 ## Read the State line
 
 | State | What it means and what to do |
 | --- | --- |
-| **Enter measured travel limits** | At least one limit has the wrong sign or is still zero. Set `MIN_TICKS` to the measured negative count and `MAX_TICKS` to the measured positive count, then redeploy. Camera telemetry still works in this state. |
-| **Hold gamepad 1 left bumper** | Press **START**, make sure your controller is assigned to **gamepad 1**, and hold its upper left bumper. Power returns to zero when you release it. |
-| **Waiting for selected tag** | The OpMode has no fresh angle for `TARGET_TAG_ID`. Compare **Selected tag** with **Visible tag** and use the camera checks below. |
-| **Centered** | The angle is within `DEADBAND_DEG` of `GOAL_TX_DEG`. Zero motor power is expected here. Move the tag farther off-center to test motion. |
-| **Tracking** | The code is attempting to correct the angle. Compare **Motor power** with **Ticks from center** to see whether the turret is responding. |
-| **Travel limit** | The current command would move farther outward past a software limit. Move the tag toward the side that will pull the turret back inward. If the limit blocks motion early, check your center mark and measured tick limits. |
+| **Enter servo calibration** | One or more positions are missing or out of range, or a servo's center is outside its left-to-right interval. Check all six values. Each center must be strictly between its two endpoints, in either numeric order. |
+| **Hold gamepad 1 left bumper** | Make sure the controller is assigned to gamepad 1, press **START**, and hold its upper left bumper. |
+| **Waiting for selected tag** | The OpMode has no fresh horizontal angle for `TARGET_TAG_ID`. Compare **Selected tag** with **Visible tag** and check the camera. |
+| **Centered** | The horizontal error is within `DEADBAND_DEG`. To test motion, move the tag farther off-center. |
+| **Tracking** | The OpMode can advance the turret command when it receives a new frame. Watch the physical turret and compare it with the command readings. |
+| **Travel limit** | The position command reached an endpoint and the tag is asking for farther travel in that direction. Move the tag inward. Check calibration if the stop happens sooner than expected. |
 
-## Camera and tag checks
+## Camera and tag problems
 
-- **A different tag appears, but Selected tx stays `NaN`.** The camera is reporting an ID different from `TARGET_TAG_ID`. Use the intended tag, or change the constant and redeploy. Check the camera's ID filter if your intended tag never appears.
-- **The Limelight web preview sees the tag, but the Driver Station shows no visible tags.** Check that `PIPELINE` matches the slot you tested and clear **Ignore NetworkTables Index** so Java can select it. Confirm the camera is plugged back into the Control Hub and the OpMode has passed START. The code rejects invalid frames, frames from a different pipeline, and results that have gone stale. [Limelight pipeline setup](https://docs.limelightvision.io/docs/docs-limelight/getting-started/pipelines) · [Limelight FTC programming guide](https://docs.limelightvision.io/docs/docs-limelight/apis/ftc-programming)
-- **The tag drops out when the turret turns.** Watch the angle and check whether the whole tag stays in view. Test with the robot still, then test with slow turret motion. If the image blurs, try reducing exposure while keeping the tag detectable. If readings cut out only at certain turret angles, check cable slack and connector movement. Keep `MAX_FRAME_AGE_MS` at its default while you diagnose dropouts so the turret stops promptly when the reading freezes. [Limelight AprilTag settings](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltags)
+- **Selected tx shows `NaN` with another tag visible.** Check `TARGET_TAG_ID`. Also check the ID filter if the intended tag fails to appear.
+- **The web preview sees the tag but the Driver Station does not.** Check that `PIPELINE` matches the preview slot and **Ignore NetworkTables Index** is cleared. Check that the camera is connected to the Control Hub and the OpMode has passed START. [Pipeline setup](https://docs.limelightvision.io/docs/docs-limelight/getting-started/pipelines)
+- **The tag disappears only while turning.** Look for motion blur, a tag leaving the frame, or a cable that tugs on the connector. Try viewing the full tag at rest before adjusting exposure. A missing or stale target should stop new position commands. [Limelight AprilTag settings](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltags)
 
-## Motor, encoder, and aim checks
+## Servo movement problems
 
-| Symptom | What to try |
+| Symptom | What to check |
 | --- | --- |
-| The turret turns away and the absolute angle grows | Release the bumper. Flip `TURN_SIGN`, redeploy, and retry briefly at the center. This changes the direction of the aiming command. |
-| **Motor power** is nonzero but the turret barely moves | Check for binding and confirm the motor is wired to the configured port. If the mechanism is free and the command is below `MAX_POWER`, try a small increase in `KP` with `KD` at zero. If power is already around `0.15`, raising `KP` cannot increase the command beyond the cap. |
-| The turret moves but **Ticks from center** stays fixed | Stop tracking. Check the encoder cable and confirm it is on the matching hub and port. Verify that the displayed count changes in both directions before relying on the travel limits. |
-| Positive **Motor power** makes ticks decrease, or a limit allows outward motion | Stop and check the encoder direction and limit setup with the hardware team. The code expects positive power to increase ticks. Flipping `TURN_SIGN` changes how the turret aims but does not fix the motor-to-encoder relationship. |
-| Travel limits work in one run and are shifted in the next | Stop the OpMode, physically return to the center mark, and press **INIT** again. Check that the count starts near zero there. Remeasure the limits if the mount, gearing, or cable routing changed. |
-| The turret swings back and forth or jitters near center | Put `KD` back to zero if the problem started when you added D. With a steady tag reading, lower `KP` if the turret still oscillates. If a stationary tag's angle flickers around the edge of the deadband, check the camera mount and image first. A slightly wider `DEADBAND_DEG` can help after the reading is stable. |
-| The turret keeps aiming a little to one side | Check that the camera is mounted firmly and points where you expect. `GOAL_TX_DEG` is the angle the code aims for. Once the mount is stable, a small change can correct a consistent horizontal offset in the test setup. `Centered` only reflects the selected tag's horizontal angle and does not confirm a shot will land in the bucket. |
+| Both servos turn together, but the angle gets farther from zero | Release the bumper and flip `TURN_SIGN`. Redeploy and retry from center. |
+| The servos fight each other or bind mid-travel | Stop. With the linkage disengaged, check that both calibration rows match the same physical left, center, and right marks. A mirrored servo may need its higher value at the left. If both ends line up but the middle binds, check the geometry before driving the linked servos again. |
+| Both commands change, but one servo stays still | Verify the name-to-port mapping, connector, servo power, and position mode. With the linkage disengaged, test that servo individually using a known-good port and a small position change. |
+| The servo keeps spinning instead of stopping at a commanded angle | Stop and confirm the model and operating mode. This OpMode is written for position servos. |
+| The turret jumps when you first press the bumper | The first valid tracking command moves both servos to their calibrated center. Check the center values and put the mechanism at that mark before enabling tracking. |
+| The turret moves a little after you release the bumper or lose the tag | The code has stopped sending updates. A positional servo can still finish reaching its last commanded position. Check that the displayed commands stop changing. |
+| The turret jitters or overshoots | If jitter started after adding D, put `KD` back to zero. With stable vision and aligned servos, try lowering `KP` if it still oscillates. |
+| The code shows **Centered**, but the shooter points off the bucket | This test aligns the camera horizontally with the chosen tag. Check the camera mount and verify your chosen tag before using `GOAL_TX_DEG` to correct a consistent horizontal offset. Bucket aim also depends on where that tag sits relative to the opening. |
 
-If a symptom keeps coming back, record the **State**, selected and visible IDs, **Selected tx**, **Ticks from center**, and **Motor power** just before it happens. Include the current `PIPELINE`, `TARGET_TAG_ID`, both limits, `KP`, and `KD` so the next person can reproduce the test.
+If the issue persists, record the visible and selected IDs, **State**, **Selected tx (deg)**, and all three position commands. Include the six calibration values so someone else can reproduce the test.
