@@ -36,7 +36,7 @@ public class Shooter {
 
     // How much one press of the D-PAD changes each number.
     private static final double SPEED_STEP = 25;
-    private static final double P_STEP = 0.05;
+    private static final double P_STEP = 0.07;
     private static final double I_STEP = 0.05;
     private static final double F_STEP = 0.01;
     private static final double FEED_ON_STEP = 25;
