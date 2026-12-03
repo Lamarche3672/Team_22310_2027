@@ -4,6 +4,8 @@ Everything our robot runs in a match is in this folder. This page says how to dr
 
 It builds and passes the desktop tests and the simulator. **The camera aim, the one-button shot speed and the new flywheel control have not been proven on the real robot yet.** Do the checklist in "Before a comp".
 
+There are two match teleops. **MAIN TELEOP** is for the robot with the fixed shooter. **MAIN TURRET TELEOP** is for the turret robot: see "Turret robot" below. **The turret teleop has never run on a robot**, so do its setup list before driving it.
+
 ## Controls
 
 ![controls](controls.svg)
@@ -30,6 +32,90 @@ It builds and passes the desktop tests and the simulator. **The camera aim, the 
 Before START, on either gamepad: **X = blue alliance, B = red alliance**. After an auto it already knows.
 
 **To shoot:** hold RIGHT BUMPER, wait for gamepad 1 to buzz (wheels ready), then hold LEFT BUMPER. LEFT BUMPER runs the index the moment you press it, so pressing it before the buzz sends pollen into slow wheels. Gamepad 2 buzzes when the aim is locked.
+
+## Turret robot (MAIN TURRET TELEOP)
+
+The shooter sits on a turret turned by two Axon servos (second generation, MK2) geared 1:1 to it. There is no hood: the turret only aims left and right, and the shot speed is the one set speed from the BACK menu. The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
+
+| Gamepad 1 (mechanisms) | Does |
+|---|---|
+| RIGHT TRIGGER | Intake and index together: pollen are carried up and wait at the gate |
+| LEFT TRIGGER | Spit everything out (intake, index and shooter backwards, gate open) |
+| RIGHT BUMPER (hold) | Spin up the shooter |
+| LEFT BUMPER (hold) | Shoot: the gate opens and the intake and index push pollen into the wheels |
+| Y | Turret AUTO / MANUAL. It starts in AUTO. Two buzzes = AUTO, one = MANUAL |
+| RIGHT STICK left / right | AUTO: nudge the aim left / right (up to 10 degrees, kept for the rest of the match). MANUAL: turn the turret |
+| RIGHT STICK click | AUTO: nudge back to 0. MANUAL: turret straight ahead |
+| BACK, D-PAD, X | Shooter menu, same as MAIN TELEOP |
+
+Gamepad 2 is the same as MAIN TELEOP. LEFT TRIGGER turns the whole robot to face the hive; with the turret you only need it when the TURRET line says OUT OF REACH (gamepad 2 buzzes when that starts).
+
+**To shoot:** hold RIGHT TRIGGER to load (the pollen stop at the gate), hold RIGHT BUMPER, wait for the buzz, check the TURRET line says LOCKED, then hold LEFT BUMPER.
+
+### How the turret knows where the hive is
+
+Best first:
+
+1. **The Limelight.** It is fixed to the chassis and looks out of the front. Whenever it sees our hive, that picture says which way the hive is and roughly how far, and the hive is pinned to a spot on the Pinpoint's x/y map.
+2. **Odometry.** When the camera can't see the hive (with a turret the robot usually faces somewhere else), the turret keeps aiming at that spot from wherever the Pinpoint says the robot is, while it drives and turns. Every new picture corrects the spot, so odometry drift never builds up while the hive is in view.
+3. **Camera and gyro, no x/y.** With an odometry pod unplugged there is no x/y. The turret then uses the camera plus the gyro, like the auto aim: fine while turning, but it can't follow the robot driving sideways, and it lets go of the hive 1.5 s after the camera loses it.
+4. **Camera only.** With no Pinpoint at all, the turret just follows the camera, so it only aims while the hive is in front of the robot.
+
+At the start of teleop it needs to see the hive once. If the TURRET line says "waiting for the hive", point the robot at it (gamepad 2 LEFT TRIGGER). One look is enough; after that odometry carries it.
+
+- **Only the down cell in view** (turning away, the up cell's sticker often leaves the picture first): that picture is ignored, and the turret stays on the up cell from odometry. When the hive tips, the new up cell takes over as soon as the camera sees both stickers.
+- **Pinpoint restart** (its cable blipped): the turret sends the Pinpoint its pod settings again and finds the hive afresh with the camera. Driving still needs the START tap, as before. A few missed Pinpoint reads are not a restart: the turret carries on from the last good reading.
+
+The TURRET line says LOCKED (within 2 degrees), "turning, N deg to go", or OUT OF REACH, and in brackets where the aim came from (camera / odometry and how long ago the camera saw the hive / camera + gyro, no x/y / camera only, no gyro) and how far the hive is. "(guess)" after the distance means it has not measured it yet: one tag in view gives no distance, so until it sees two tags or the robot has moved a bit it assumes 80 inches. The direction is still right.
+
+### Turret setup (do once, in this order)
+
+1. **Robot config.** Two Servo entries, `turretServo1` and `turretServo2` (`servo1` / `servo2` from the turret test also work), and a Servo called `gate_servo` for the gate. **Put the two turret servos on different PAIRS of servo ports** (0 and 2, or 2 and 4, never 0 and 1): each pair of ports only has 2 A, and one stalled Axon MAX takes 3.6 A. A REV Servo Power Module is even better.
+2. **Axon programmer.** Both servos in servo mode with the full range (350 degrees). If you set a different range, put it in `SERVO_RANGE_DEGREES`. For an Axon MAX on a REV hub, Axon recommends a power limit of about 66% in the programmer: the hub's servo ports can't supply a MAX's full current.
+3. **Mesh at straight ahead.** With the servos not yet meshed with the turret gear and the robot facing away from the hive, INIT and press START: both servos go to straight ahead (position 0.5) and stay there until the hive is seen. Stop, then fit the gear with the turret pointing straight ahead.
+4. **Direction, ONE servo at a time.** Unplug servo 2, INIT, START, press Y for MANUAL and push the right stick RIGHT: the turret must turn right. If it turns left, flip `SERVO_1_LEFT_SIGN`. Then plug servo 2 in, unplug servo 1, and do the same for `SERVO_2_LEFT_SIGN`. **Only then run both.** Two servos turning opposite ways fight each other, stall, and can reset a hub.
+5. **Both together.** If they hum or get warm while the turret holds still, they are fighting by a tooth: move `SERVO_2_STRAIGHT` a little (0.005 at a time) until they are quiet.
+6. **Angle check.** In MANUAL, turn until the "Turret angle" line says 90 deg left and check with a square. If the turret is really at 80, `SERVO_RANGE_DEGREES` is off by the same amount (350 x 90 / 80).
+7. **Limits.** `LEFT_LIMIT_DEGREES` / `RIGHT_LIMIT_DEGREES` (90 each way now). Keep them short of anything the turret or its wires can hit.
+8. **Measure** where the turret's centre and the camera are from the robot's centre (`TURRET_FORWARD_INCHES` and the three next to it). A few inches matter close to the hive.
+9. **Odometry.** The turret teleop sets up the Pinpoint's pods from the Pedro settings, so the Pedro localizer tuning has to be right. Check: see the hive, turn away, drive around; the TURRET line should say "odometry" and stay LOCKED.
+10. **The gate.** Set `GATE_SHUT` and `GATE_OPEN` in `Shared/IntakeAndIndex.java` (0.5 and 0.2 now are guesses). A REV Smart Robot Servo does about 270 degrees over its range out of the box, so 0.3 apart is about 80 degrees.
+
+All of those numbers are at the top of `FinalTeleOp/MainTurretTeleOp.java`, except the gate's.
+
+If it is wrong on the robot:
+
+| Problem | Change |
+|---|---|
+| Turret turns the wrong way | flip `SERVO_1_LEFT_SIGN` and `SERVO_2_LEFT_SIGN` |
+| Servos hum or get hot while still | they are fighting: `SERVO_2_STRAIGHT`, or one sign is wrong |
+| Always a bit left or right | `TURRET_AIM_OFFSET_DEGREES` (+ aims further right) |
+| Falls behind the hive while the robot spins | raise `TURRET_LAG_SECONDS` (try 0.08) |
+| Swings past the hive and back | lower `TURRET_LAG_SECONDS` (try 0.03) |
+| A hub resets when the turret swings | lower `MAX_TURN_DEGREES_PER_SECOND` (try 240) and check the port pairs |
+| Shots taken while strafing land on the side the robot moves toward | `SHOT_LEAD_SECONDS` (try 0.3) |
+| Pollen jam at the gate while loading | lower `INDEX_LOAD_POWER` in `Shared/IntakeAndIndex.java` |
+| The gate gets stuck half open on a pollen when you shoot | raise `GATE_SWING_SECONDS` in `Shared/IntakeAndIndex.java` (try 0.25) |
+
+### The gate
+
+| You are | Gate |
+|---|---|
+| Loading (RIGHT TRIGGER) | Shut: pollen queue up against it. The index runs at `INDEX_LOAD_POWER` (0.7), not full, because once pollen are queued the belt just slips over them |
+| Shooting (LEFT BUMPER) | Open for as long as it is held, through the "Feed off" pauses too. If it was shut, the belt waits 0.15 s (`GATE_SWING_SECONDS`) so the gate is out of the way before pollen are pushed at it |
+| Spitting out | Open |
+| Nothing | Stays as it was, and shuts 1 s after the belt stops, so it never snaps shut on a pollen halfway through |
+
+- It does not move during INIT. In teleop it shuts at START; in an auto it moves the first time the auto loads or feeds.
+- The gate code is in `Shared/IntakeAndIndex.java`, so MAIN TELEOP and the autos open it too whenever they feed the shooter. On a robot with no `gate_servo` nothing changes.
+- With a gate, the first pollen of each auto volley gets 0.15 s less belt (it waits for the gate). The others don't: the gate is still open from the one before.
+
+### Things to know
+
+- **After an auto the Driver Station still selects MAIN TELEOP.** On the turret robot pick MAIN TURRET TELEOP by hand.
+- **The autos do not move the turret yet.** Its servos get no signal in auto, so nothing holds it straight and the auto shots go wherever it points.
+- With no turret servos in the config it behaves like MAIN TELEOP.
+- The turret moves in small steps (never faster than 360 degrees a second) instead of jumping, because a servo asked for a big jump pulls its full stall current until it gets there. The intake, index and gate are only sent a new power when it changes (and a few times a second anyway, in case a hub restarted), which saves hub time every loop.
 
 ## How scoring works (and why the aim does what it does)
 
@@ -159,7 +245,7 @@ teamcode/
   Shared/               used by BOTH teleop and auto, so they can never disagree
     Battery             voltage watch + power limits
     FlywheelControl     runs the shooter wheels at a speed, says when they are ready
-    IntakeAndIndex      intake roller + index belt, directions and speeds in one place
+    IntakeAndIndex      intake roller + index belt + the gate, directions and speeds in one place
     HiveAim             Limelight -> which way to face, and how far the hive is
     ShooterSettings     the set speed and P, I, F, saved on the Control Hub
     HubReset            recovering when a hub loses power
@@ -167,6 +253,7 @@ teamcode/
 
   FinalTeleOp/
     MainTeleOp          the match teleop: wires gamepads to mechanisms
+    MainTurretTeleOp    the match teleop for the turret robot (the turret code is in this file)
     FinalMechanisms/
       MecanumDriveFinal   field-centric drive
       Shooter             gamepad 1 shooter buttons + the D-PAD menu for speed and PID
@@ -204,6 +291,7 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 9. **After auto.** Teleop now sets "forward" by itself from where auto ended (the Drive line says "forward set by auto"). Check it once: push the left stick away from you and the robot should drive away from you. If it is wrong, tap START the old way, and fix `RED_DRIVERS_FACE_DEGREES` in `Shared/AutoHandoff.java`. This only applies when teleop is initialised within 30 seconds of the auto ending (always true in a match). Otherwise forward is whichever way the robot faces at INIT, like before.
 10. **Limelight.** Do the setup list above and check the AIM line shows our tag numbers.
 11. Fresh battery every match (13 V or more resting).
+12. **Turret robot.** The first time: the whole "Turret setup" list. Every comp: in MANUAL the turret turns the way the stick pushes, the gate shuts on RIGHT TRIGGER and opens on LEFT BUMPER, and after one look at the hive the TURRET line still says LOCKED with the robot turned 45 degrees away from it.
 
 ## What the Driver Station is telling you
 
@@ -224,6 +312,14 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | only the DOWN cell in view | The camera can't see the up cell's tags. You may be at the wrong end of the field for this cell |
 | AIM: only sees tags ... | The camera sees tags, but not our hive's. Wrong alliance, or facing the wrong hive |
 | camera not answering | Limelight unplugged or still starting (about 20 s after power on) |
+| TURRET OFF | Turret teleop: neither turret servo is in the robot config. Everything else works |
+| CAMERA OFF (turret: Y for MANUAL ...) | Turret teleop with no Limelight in the config: the turret can't find the hive by itself. Aim it with the right stick in MANUAL |
+| TURRET: only turretServo1 found, running on one servo | One turret servo is missing from the config or unplugged. It still aims, with half the strength |
+| TURRET: the servos only reach N left / N right | A straight-ahead position is too close to the end of a servo's range for the limits. Check `SERVO_RANGE_DEGREES` and `SERVO_1_STRAIGHT` / `SERVO_2_STRAIGHT` |
+| TURRET: no x/y from the Pinpoint | An odometry pod is missing. The turret follows the camera and the gyro only (see "Turret robot") |
+| TURRET: AUTO, waiting for the hive | It has not seen the hive since START. Point the robot at it once |
+| TURRET: HIVE OUT OF REACH: driver, turn the robot LEFT | The hive is past the turret's limit. Turn the robot that way, or hold LEFT TRIGGER on gamepad 2 |
+| (guess) after the hive distance | The distance has not been measured yet. The direction is still right |
 
 ## Where to change numbers
 
@@ -233,7 +329,8 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | Auto flywheel speed | top of `FlywheelAuto.java` |
 | Teleop backup speeds (1500 / 900) | top of `Shooter.java` |
 | Flywheel direction, smoothness, "ready" tolerance | top of `Shared/FlywheelControl.java` |
-| Intake / index / outtake power | top of `Shared/IntakeAndIndex.java` |
+| Intake / index / outtake power, gate positions | top of `Shared/IntakeAndIndex.java` |
+| Turret (servos, limits, aim offset, nudge) | top of `MainTurretTeleOp.java` |
 | Auto aim | top of `Shared/HiveAim.java` |
 | Battery limits | top of `Shared/Battery.java` |
 | Stick feel, slow mode speed | top of `MecanumDriveFinal.java` |
@@ -250,10 +347,16 @@ No robot was available, so everything was checked on a laptop:
 - a motor and battery model for the flywheels
 - a turn simulation for the auto aim (about 550 turns: light and heavy robots, easy and sticky turning, slow loops, wrong camera timing)
 - the four real auto routines run in a field simulator through ten scenarios (blocked by a wall, dead flywheel, stuck robot, ...). All end parked with everything off.
+- the turret teleop run on a fake robot that drives around a field with the hive going in and out of the camera's view, with servo delay, odometry that drifts, the hive 150 inches away, only the down cell in view, one tag in view, one servo missing and no odometry pods. With two tags in view the turret stays within about 3 degrees of the hive and usually under 1 (the cell opening is about 5 degrees either side at 8 feet), including while the robot drives and spins with the hive out of view. The intake, index and gate were stepped through every button.
 
 That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or a number that needs tuning. That is what the checklist is for.
 
 ## What changed
+
+**Dec 3**
+- New teleop for the turret robot: MAIN TURRET TELEOP. Two Axon servos turn the shooter, 1:1. It aims with the Limelight when it can see the hive and with the Pinpoint's x/y when it can't. See "Turret robot".
+- The intake and index run together when loading, and a new gate servo (`gate_servo`) holds the pollen in front of the flywheels until LEFT BUMPER. MAIN TELEOP and the autos open the gate when they feed. Robots without a gate are unchanged.
+- The intake and index are only sent a power when it changes. The autos behave exactly as before in the simulator (same eight shots, same park).
 
 **Nov 28**
 - Weak autos (both colours) are now park only. Start the robot in the corner beside our parking zone, touching both walls. It drives one straight line (about 30 inches) into the zone and stops at the edge nearest the side wall, a couple of inches clear of it. How far from the wall is the x of `parkatSpawn` in `RedAllianceWeak.java`. The old route up the middle is in the git history.

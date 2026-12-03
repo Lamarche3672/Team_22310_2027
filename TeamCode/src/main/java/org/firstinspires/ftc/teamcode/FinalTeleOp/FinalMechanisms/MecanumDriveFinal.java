@@ -371,6 +371,15 @@ public class MecanumDriveFinal {
                 || System.nanoTime() - lastGoodHeadingNanos <= HEADING_HOLD_SECONDS * 1e9);
     }
 
+    /**
+     * True from the moment a Pinpoint restart is spotted until the driver taps START. The
+     * Pinpoint has forgotten its x/y and any settings it was sent; the turret teleop needs to
+     * know that, while a short dropout of readings leaves both alone.
+     */
+    public boolean pinpointRestarted() {
+        return needsRezero;
+    }
+
     public boolean isWaitingForHeading() {
         return pinpoint != null && !hadHeading && System.nanoTime() - initNanos <= HEADING_WAIT_SECONDS * 1e9;
     }

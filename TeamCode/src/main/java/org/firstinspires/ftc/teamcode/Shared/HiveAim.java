@@ -181,6 +181,17 @@ public class HiveAim {
     private final double[] degreesPerInch = {Double.NaN, Double.NaN};
     private final long[] degreesPerInchNanos = new long[2];
 
+    // The last picture on its own, before it was blended into aimHeading, and when it was
+    // taken. The turret teleop uses these to pin the hive to a spot on the field.
+    private int pictureCount;
+    private int pictureTags;
+    private int tagsOnTarget;
+    private double pictureBearing = Double.NaN;
+    private double pictureDistance = Double.NaN;
+    private double pictureTrust;
+    private long pictureNanos;
+    private boolean pictureOfDownCell;
+
     private boolean aimed;
     private boolean wasAimed;
     private long lastControlNanos;
@@ -368,6 +379,7 @@ public class HiveAim {
             newTarget = true;
         }
         lastTarget = target;
+        tagsOnTarget = n;
         onFrame(centre, distance, ageSeconds, now, headingOk);
     }
 
@@ -404,6 +416,14 @@ public class HiveAim {
                     : AngleUnit.normalizeRadians(aimHeading + trust * AngleUnit.normalizeRadians(fresh - aimHeading));
             newTarget = false;
             hasAim = true;
+
+            pictureBearing = fresh;
+            pictureTags = tagsOnTarget;
+            pictureDistance = distance;
+            pictureTrust = trust;
+            pictureNanos = taken;
+            pictureOfDownCell = aimingAtDownCell;
+            pictureCount++;
         } else {
             hasAim = false;
         }
@@ -578,6 +598,55 @@ public class HiveAim {
         return String.format("sees the hive, %.0f deg off%s (hold LEFT TRIGGER to aim)", errorDegrees, cellNote);
     }
 
+    // ---- the last single picture, for the turret teleop. A picture only counts when the gyro
+    // was working, because the bearing is worked out from the heading at that moment.
+
+    /** Goes up by one for every new picture of the hive. Compare with the last value to spot a new one. */
+    public int pictureCount() {
+        return pictureCount;
+    }
+
+    /** Which way the hive was from the camera in that picture: a gyro heading, radians. */
+    public double pictureBearing() {
+        return pictureBearing;
+    }
+
+    /**
+     * How many of the target cell's tags were in that picture. With only one, the bearing is to
+     * that tag (or stepped to the middle with an older scale), so it can be a few inches out.
+     */
+    public int pictureTags() {
+        return pictureTags;
+    }
+
+    /** How far the hive was in that picture, inches. NaN unless two or more tags of the up cell were in view. */
+    public double pictureDistance() {
+        return pictureDistance;
+    }
+
+    /** 1 = taken while nearly still, down to 0.2 in the middle of a fast spin (blurred, timing less sure). */
+    public double pictureTrust() {
+        return pictureTrust;
+    }
+
+    /** When that picture was taken, System.nanoTime() clock. */
+    public long pictureNanos() {
+        return pictureNanos;
+    }
+
+    /** Which of our two cells the aim is on (0 or 1). It changes when the hive tips. */
+    public int targetCell() {
+        return lastTarget;
+    }
+
+    /**
+     * True when that picture only had the DOWN cell in it (the up cell was seen lately, just not
+     * this time). It still points at the hive, but not at the cell we score in.
+     */
+    public boolean pictureOfDownCell() {
+        return pictureOfDownCell;
+    }
+
     boolean aimingAtDownCell() {
         return aimingAtDownCell;
     }
@@ -586,8 +655,11 @@ public class HiveAim {
         return tagsInView;
     }
 
-    /** How far off the hive was in the last picture, degrees, positive = to the right. */
-    double offDegrees() {
+    /**
+     * How far off the hive was in the last picture, degrees, positive = to the right. Straight
+     * from the camera, no gyro involved (the turret teleop falls back on it with no Pinpoint).
+     */
+    public double offDegrees() {
         return errorDegrees;
     }
 

@@ -127,6 +127,11 @@ public class Shooter {
         return beltMayRun ? 1.0 : 0.0;
     }
 
+    /** True just after an outtake, while the wheels are still turning backwards and must not be fed. */
+    public boolean isCoasting() {
+        return coasting;
+    }
+
     public void loop(Telemetry telemetry, Gamepad gamepad1) {
         long now = System.nanoTime();
         runMenu(gamepad1, now);
