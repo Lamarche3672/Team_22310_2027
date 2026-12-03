@@ -15,6 +15,7 @@ import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.FinalAuto.FinalMechanismsAuto.FlywheelAuto;
 import org.firstinspires.ftc.teamcode.FinalAuto.pedro.PedroTuning.Constants;
@@ -65,7 +66,13 @@ public class RedAllianceTest extends AutoBase {
                 path1();
                 checkUp = true;
             } else {
-                path2();
+                ElapsedTime timer = new ElapsedTime();
+                boolean isDoneTimer = false;
+                while(timer.seconds() <= 20 && !isDoneTimer) {
+                    isDoneTimer = true;
+                    path2();
+                    checkUp = true;
+                }
             }
         }
         return sequential(
