@@ -13,6 +13,8 @@ import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.*;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import static com.sun.tools.doclint.Entity.or;
+
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
@@ -67,7 +69,8 @@ public class PedroWeakFinal extends LinearOpMode {
     }
 
     public Path path1() {
-        if (tag.getTagBySpecificId(35) != null) {
+        if (tag.getTagBySpecificId(30) != null || tag.getTagBySpecificId(31) != null ||
+                tag.getTagBySpecificId(32) != null || tag.getTagBySpecificId(33) != null) {
             return Paths.line(start, path1).linear(start, path1);
         } else {
             return Paths.line(start, path1).constant(path1);
