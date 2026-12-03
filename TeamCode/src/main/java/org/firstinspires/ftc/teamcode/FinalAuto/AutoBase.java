@@ -81,7 +81,7 @@ public abstract class AutoBase extends LinearOpMode {
         return isBlueAlliance() ? red.rotateAround(FIELD_MIDDLE_INCHES, FIELD_MIDDLE_INCHES, 180) : red;
     }
 
-    public final Command autoRoutine() {
+    public Command autoRoutine() {
         return sequential(
                 // raceWith: whichever finishes first ends the other. So at the deadline the
                 // scoring routine is interrupted and we fall through to parking.

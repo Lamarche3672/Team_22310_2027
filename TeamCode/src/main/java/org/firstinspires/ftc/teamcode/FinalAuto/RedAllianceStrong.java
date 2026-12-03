@@ -20,7 +20,7 @@ public class RedAllianceStrong extends AutoBase {
     // HIGH_VELOCITY = the team's set speed, the one dialed in with the D-PAD in teleop.
     // Separate names so a spot can be given its own number here if it ever needs one.
     private static final double FIRST_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
-    private static final double SECOND_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
+    static final double SECOND_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
     private static final double FLOWER_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
 
     // ---- garden run
@@ -48,10 +48,10 @@ public class RedAllianceStrong extends AutoBase {
     private static final double CROSS_TURN_DONE_AT = 0.65;
     /** The turn back toward the hive is finished 70% of the way, so the robot arrives already facing it. */
     private static final double RETURN_TURN_DONE_AT = 0.7;
-    private static final double RETURN_TIMEOUT_MS = 4000;
+    static final double RETURN_TIMEOUT_MS = 4000;
 
     // ---- optional third cycle from a flower. Off: the robot cannot take pollen out of flowers yet.
-    private static final boolean FLOWER_CYCLE = false;
+    static final boolean FLOWER_CYCLE = false;
     private static final double FLOWER_SPEED_INCHES_PER_SECOND = 25;
     private static final double FLOWER_INTAKE_MS = 1500;
     private static final double FLOWER_TIMEOUT_MS = 3000;
@@ -71,7 +71,7 @@ public class RedAllianceStrong extends AutoBase {
     private final Pose start = poseFactory.of(56, 8, 270);
     private final Pose point12CollectLeftGarden = poseFactory.of(10.7481, 10.2282, 200);
     // Both garden legs used to be straight lines a couple of inches from the bottom wall,
-    // with the robot turning on the way. A square robot is widest corner to corner, so
+    // with the robot turning on the way. A square robot is the widest corner to corner, so
     // turning that close put a corner into the wall; it then dragged along it or stopped
     // dead, and a robot that stops for 0.6 s gives up the drive. These points pull each leg
     // out into the field for the part where the robot turns. They only bend the route (the
