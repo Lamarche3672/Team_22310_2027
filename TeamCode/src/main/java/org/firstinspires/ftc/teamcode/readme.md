@@ -35,7 +35,7 @@ Before START, on either gamepad: **X = blue alliance, B = red alliance**. After 
 
 ## Turret robot (MAIN TURRET TELEOP)
 
-The shooter sits on a turret turned by two Axon servos (second generation, MK2) geared 1:1 to it. There is no hood: the turret only aims left and right, and the shot speed is the one set speed from the BACK menu. The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
+The shooter sits on a turret turned by two Axon servos (second generation, MK2) geared 1:1 to it. There is no hood: the turret only aims left and right, and the flywheel speed follows the distance to the hive once a few shots have been saved (see "Shot speed by distance"). The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
 
 | Gamepad 1 (mechanisms) | Does |
 |---|---|
@@ -46,7 +46,7 @@ The shooter sits on a turret turned by two Axon servos (second generation, MK2) 
 | Y | Turret AUTO / MANUAL. It starts in AUTO. Two buzzes = AUTO, one = MANUAL |
 | RIGHT STICK left / right | AUTO: nudge the aim left / right (up to 10 degrees, kept for the rest of the match). MANUAL: turn the turret |
 | RIGHT STICK click | AUTO: nudge back to 0. MANUAL: turret straight ahead |
-| BACK, D-PAD, X | Shooter menu, same as MAIN TELEOP |
+| BACK, D-PAD, X | Shooter menu, same as MAIN TELEOP, plus a "Shot here" line (see below) |
 
 Gamepad 2 is the same as MAIN TELEOP. LEFT TRIGGER turns the whole robot to face the hive; with the turret you only need it when the TURRET line says OUT OF REACH (gamepad 2 buzzes when that starts).
 
@@ -110,6 +110,30 @@ If it is wrong on the robot:
 - The gate code is in `Shared/IntakeAndIndex.java`, so MAIN TELEOP and the autos open it too whenever they feed the shooter. On a robot with no `gate_servo` nothing changes.
 - With a gate, the first pollen of each auto volley gets 0.15 s less belt (it waits for the gate). The others don't: the gate is still open from the one before.
 
+### Shot speed by distance
+
+With no hood, the flywheel speed is the only thing that makes a shot longer or shorter, so one speed can't be right everywhere: full power that reaches from the far end sails over from close up. MAIN TURRET TELEOP works the speed out from how far the hive is. MAIN TELEOP and the autos still use the one set speed.
+
+How it works out the speed: a pollen thrown at a fixed angle needs a speed that grows like `d / sqrt(d - c)` with the distance `d` (it has to climb to the cell, and gravity takes more off a longer flight). Twice as far needs about 1.4 times the speed, not twice. What physics can't know is how wheel speed turns into pollen speed (grip, squash, wear), so that comes from real shots the drive team saves. At a saved distance it uses exactly the saved speed. Between two saved shots it goes from one speed to the other along the curve, never above or below both. If two shots go against the curve, it uses a straight line between them instead. Past the saved shots it follows the curve.
+
+**With nothing saved it uses the set speed (FULL POWER by default), the same as before.** So it has to be taught before it calculates anything:
+
+1. Stand where you would really shoot from, with the hive in front of the camera. The TURRET line shows the distance without "(guess)".
+2. BACK, then D-PAD left once: the `>> Shot here` line.
+3. Hold RIGHT BUMPER until the wheels are up to speed (the buzz), and shoot. Went long: D-PAD down. Went short: D-PAD up. The wheels change speed straight away, so shoot again to check. From full power, the first press starts one step under what the wheels really reach, not under 2800 (which is why it wants the wheels up to speed first). Up stops at what the wheels can really do.
+4. When it goes in, let go of the D-PAD. That speed is saved for that distance ("shot saved: 1650 at 72 in") and kept on the Control Hub.
+5. Do it again from a far spot and from one in between. **Save at least two (near and far), three is better.** With one saved shot the far end can be 10% off; with two it stays within about 3%.
+
+- The FLYWHEELS line always says which speed it is using and why: `held at 1720 for 96 in (3 saved shots)`, or `(set speed: no shots saved yet)`, or `further than any saved shot` when you are outside what was taught.
+- Saving within 8 inches of an older shot replaces it. A new shot that says a farther spot needs less speed than a nearer one (more than one D-PAD step apart) knocks out the older shot: the wheels have changed and it is out of date. If that was only an overshoot (held the D-PAD too long), save the same spot again and the knocked-out shot comes back.
+- Hold X for a second on the Shot here line to forget every saved shot. It doesn't touch the other numbers. Moving to another line while holding X starts the second over.
+- Up to 12 shots. Past that, a new one forgets the one furthest from it, and the screen says which.
+- A shot can only be saved against a measured distance. While the distance is still a guess, the D-PAD on that line does nothing and the screen says why.
+- Once shots are saved, the Speed line no longer changes this teleop's shots. It is still what MAIN TELEOP and the autos use.
+- Two numbers bend the curve between and past the saved shots: `RISE_INCHES` (how much higher the cell's opening is than where the pollen leaves the shooter, now 30) and `LAUNCH_DEGREES` (the shooter's angle up from level, now 50), at the top of `Shared/ShotTable.java`. **Both are guesses. Measure them.** A few inches or degrees out hardly matters between saved shots, but it does closer in than the closest one, where the curve bends most, so save a shot from the closest spot you shoot from.
+- The distance comes from the camera, and the camera reads long when it sees the hive from the side, until the robot has moved and the map has crossed views. So tune from where you really shoot (in front of the up cell's opening), and a shot from far off to the side may go a little long.
+- The shots are saved in `turret_shots_v1.txt` on the Control Hub, separate from the other shooter numbers.
+
 ### Things to know
 
 - **After an auto the Driver Station still selects MAIN TELEOP.** On the turret robot pick MAIN TURRET TELEOP by hand.
@@ -131,7 +155,7 @@ The camera works out which cell is up by itself: when it can see both of our sti
 
 ## Shooter speed and PID
 
-There is one flywheel speed. The camera does not change it. What the screen shows is what the wheels are asked for.
+In MAIN TELEOP and the autos there is one flywheel speed. The camera does not change it. What the screen shows is what the wheels are asked for. (MAIN TURRET TELEOP changes the speed with the distance: see "Shot speed by distance".)
 
 The screen always says whether the flywheels are at FULL POWER or held at a lower speed. To change anything, press BACK on gamepad 1 to open the tuning menu (press it again to close). Open, it shows six lines, with `>>` marking the one the D-PAD changes. Closed, the D-PAD and X do nothing, so nothing can be changed by accident in a match:
 
@@ -331,6 +355,7 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | Flywheel direction, smoothness, "ready" tolerance | top of `Shared/FlywheelControl.java` |
 | Intake / index / outtake power, gate positions | top of `Shared/IntakeAndIndex.java` |
 | Turret (servos, limits, aim offset, nudge) | top of `MainTurretTeleOp.java` |
+| Turret shot speed curve (rise to the cell, launch angle) | top of `Shared/ShotTable.java` |
 | Auto aim | top of `Shared/HiveAim.java` |
 | Battery limits | top of `Shared/Battery.java` |
 | Stick feel, slow mode speed | top of `MecanumDriveFinal.java` |
@@ -352,6 +377,9 @@ No robot was available, so everything was checked on a laptop:
 That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or a number that needs tuning. That is what the checklist is for.
 
 ## What changed
+
+**Dec 4**
+- MAIN TURRET TELEOP sets the flywheel speed from the distance to the hive, so close shots no longer sail over at full power. It is taught with a few real shots on the BACK menu's new "Shot here" line, and uses the set speed until then. See "Shot speed by distance". MAIN TELEOP and the autos are unchanged (the autos give exactly the same result in the simulator).
 
 **Dec 3**
 - New teleop for the turret robot: MAIN TURRET TELEOP. Two Axon servos turn the shooter, 1:1. It aims with the Limelight when it can see the hive and with the Pinpoint's x/y when it can't. See "Turret robot".

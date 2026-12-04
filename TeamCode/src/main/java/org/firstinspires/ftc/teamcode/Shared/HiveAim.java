@@ -557,7 +557,8 @@ public class HiveAim {
      * Roughly how far the up cell is, in inches, or NaN if unknown. It is worked out from how
      * far apart the tags look, so it needs at least two tags in view and it does NOT depend
      * on any Limelight 3D setting. It is not tape-measure exact (it reads long from the
-     * side). Nothing sets the shot speed from it any more; it is shown for information.
+     * side). MAIN TELEOP and the autos don't set the shot speed from it; MAIN TURRET TELEOP
+     * uses it for the speed only until its map of the hive has a sure distance.
      */
     public double distanceInches() {
         return distanceInches(System.nanoTime());
