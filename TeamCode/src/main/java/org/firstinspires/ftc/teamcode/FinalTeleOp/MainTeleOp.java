@@ -220,6 +220,8 @@ public class MainTeleOp extends OpMode {
         telemetry.addData("Pinpoint", drive.getHeadingStatus());
         telemetry.addData("Field heading (deg)", drive.getFieldHeadingDegrees());
         telemetry.addData("Drive", drive.getDriveStatus());
+        String pinpointHistory = drive.pinpointHistory();
+        if (pinpointHistory != null) telemetry.addLine(pinpointHistory);
         drive.addPowerTelemetry(telemetry);
         telemetry.addLine("START (gamepad 2): make current robot direction field-forward");
     }

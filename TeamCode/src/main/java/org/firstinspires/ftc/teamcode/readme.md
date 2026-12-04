@@ -282,7 +282,7 @@ teamcode/
       MecanumDriveFinal   field-centric drive
       Shooter             gamepad 1 shooter buttons + the D-PAD menu for speed and PID
       IndexIntake         gamepad 1 intake / index buttons
-    RobotSensors/         test OpModes (camera, colour sensor, turret)
+    RobotSensors/         test OpModes (robot check, Pinpoint check, camera, colour sensor, turret)
 
   FinalAuto/
     AutoBase            what all four autos share (park deadline, clean-up, blue mirroring)
@@ -311,7 +311,7 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
    - Red Weak: x 8, y 136, heading 90 (in the corner beside our parking zone, touching both walls)
    - Blue Weak: x 136, y 8, heading 270
 7. **Run each auto you will use.** Watch the "Last aim" line: it says whether the camera aimed the shot.
-8. **Pinpoint cable test.** INIT an auto, pull the Pinpoint cable for half a second, plug it back. It should say "Pinpoint restarted".
+8. **Pinpoint cable test.** INIT an auto, pull the Pinpoint cable for half a second, plug it back. It should say "Pinpoint restarted". Then run "TEST: Pinpoint check" and wiggle its cable at both ends: Dropouts must stay at 0 (see "When the Pinpoint drops out").
 9. **After auto.** Teleop now sets "forward" by itself from where auto ended (the Drive line says "forward set by auto"). Check it once: push the left stick away from you and the robot should drive away from you. If it is wrong, tap START the old way, and fix `RED_DRIVERS_FACE_DEGREES` in `Shared/AutoHandoff.java`. This only applies when teleop is initialised within 30 seconds of the auto ending (always true in a match). Otherwise forward is whichever way the robot faces at INIT, like before.
 10. **Limelight.** Do the setup list above and check the AIM line shows our tag numbers.
 11. Fresh battery every match (13 V or more resting).
@@ -327,8 +327,13 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | A flywheel encoder counts backwards (handled in code) | That motor's encoder and power wires are opposite ways round. The code flips the reading, so nothing to do before a match |
 | NO FLYWHEEL ENCODERS | Neither flywheel encoder reads anything. The wheels still spin, on power alone, but the speed is not held and shots drift with the battery. Check both encoder cables |
 | AIM: ... WOBBLING | The aim swung past the hive and calmed itself down. Lower `KP` and `KD` in `Shared/HiveAim.java` |
-| ROBOT-CENTRIC | No Pinpoint heading. Driving works, auto aim does not |
+| ROBOT-CENTRIC | No Pinpoint heading. Driving works, field-centric and auto aim do not. The rest of the line says why: |
+| ... Pinpoint not answering | The hub gets no reply from it: its cable or a plug, at either end |
+| ... Pinpoint restarting | It lost power for a moment: its cable, or the battery dipping (then "A HUB LOST POWER" shows too) |
+| ... Pinpoint sending garbled readings | A loose plug or a damaged cable |
+| ... Pinpoint gyro fault | Restart the OpMode with the robot still. If it comes back, the Pinpoint itself is faulty |
 | Pinpoint restarted - face forward, tap START | Pinpoint cable blipped. Point the robot away from you and tap START |
+| PINPOINT DROPPED OUT N times | How often the Pinpoint stopped answering this match, even for a blip too short to feel. It should be zero. See "When the Pinpoint drops out" |
 | Index is waiting: flywheels still turning backwards | Only just after an outtake. It goes as soon as the wheels have slowed |
 | A FLYWHEEL READS 0 | Flywheel encoder cable or a jam |
 | Drive power limit under 100% | Battery low; power eased off so the robot doesn't brown out |
@@ -344,6 +349,26 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | TURRET: AUTO, waiting for the hive | It has not seen the hive since START. Point the robot at it once |
 | TURRET: HIVE OUT OF REACH: driver, turn the robot LEFT | The hive is past the turret's limit. Turn the robot that way, or hold LEFT TRIGGER on gamepad 2 |
 | (guess) after the hive distance | The distance has not been measured yet. The direction is still right |
+
+## When the Pinpoint drops out
+
+If MAIN TELEOP goes ROBOT-CENTRIC while driving, or shows "PINPOINT DROPPED OUT", it is the hardware, not the code. Nothing in the teleop turns the Pinpoint off or resets it after INIT, and the SDK only calls a reading bad when it is nonsense (a jump of metres between two reads), which driving hard cannot do.
+
+**Find it with "TEST: Pinpoint check"** (Test group). Nothing moves. Press START, then:
+1. keep the robot still for 10 seconds: it measures the gyro drift (fine under 1 degree)
+2. wiggle the Pinpoint's cable at the Pinpoint end, then at the hub end, then along its length
+3. pick the robot up and shake it; knock the frame near the Pinpoint
+4. line the robot up on a tile seam, turn it one full turn by hand: "Turned" should read about 360
+
+Every dropout is counted, with the reason, and gamepad 1 rumbles the moment one starts, so whoever holds it can call out which plug was being touched. The top line gives the verdict.
+
+**Fixes, most likely first:**
+1. Unplug and reseat the 4-pin cable at both ends; each plug should click all the way in. Then swap the cable for a new one: they break inside where they bend, and look fine.
+2. Zip-tie the cable a couple of inches from each plug, so driving can't shake the plug, and keep it clear of anything that moves.
+3. Give the Pinpoint an I2C port of its own, and check the robot config names that port.
+4. "restarting" together with "A HUB LOST POWER" is the battery or power wiring, not the Pinpoint (see "Battery protection").
+5. If it only drops out on the field while driving and never on the bench, suspect static from the tiles. Check the game manual's rules on grounding the frame (REV sells a resistive grounding strap for this).
+6. A gyro fault, or drift over 1 degree twice with the robot still, after a new cable: swap the Pinpoint.
 
 ## Where to change numbers
 
@@ -368,7 +393,7 @@ Change the number instead of reverting a whole file.
 
 No robot was available, so everything was checked on a laptop:
 
-- desktop tests with fake motors, gamepads, Pinpoint and battery (drive, flywheels, feed timing, shot setup, hub restarts, the whole teleop with devices missing)
+- desktop tests with fake motors, gamepads, Pinpoint and battery (drive, flywheels, feed timing, shot setup, hub restarts, the whole teleop with devices missing, a Pinpoint that blips, sends garbled readings, restarts or never answers)
 - a motor and battery model for the flywheels
 - a turn simulation for the auto aim (about 550 turns: light and heavy robots, easy and sticky turning, slow loops, wrong camera timing)
 - the four real auto routines run in a field simulator through ten scenarios (blocked by a wall, dead flywheel, stuck robot, ...). All end parked with everything off.
@@ -379,6 +404,8 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 ## What changed
 
 **Dec 4**
+- The Pinpoint kept dropping out in MAIN TELEOP. That is its cable, power or the Pinpoint itself (see "When the Pinpoint drops out"), so the code now helps find which: the Drive line says why it has no heading (not answering, restarting, garbled readings, gyro fault) instead of "heading unavailable", and a "PINPOINT DROPPED OUT" line counts every dropout in the match, the longest and the last cause. Both teleops. Driving behaves exactly as before.
+- New test OpMode, "TEST: Pinpoint check": counts Pinpoint dropouts while someone wiggles its cable and shakes the robot, measures gyro drift, and checks a full turn reads 360. No motors move.
 - MAIN TURRET TELEOP sets the flywheel speed from the distance to the hive, so close shots no longer sail over at full power. It is taught with a few real shots on the BACK menu's new "Shot here" line, and uses the set speed until then. See "Shot speed by distance". MAIN TELEOP and the autos are unchanged (the autos give exactly the same result in the simulator).
 
 **Dec 3**
