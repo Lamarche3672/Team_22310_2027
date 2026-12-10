@@ -277,6 +277,7 @@ teamcode/
     ShooterSettings     the set speed and P, I, F, saved on the Control Hub
     HubReset            recovering when a hub loses power
     AutoHandoff         tells teleop which way the robot faced when auto ended
+    StartupSound        the metal pipe clang at the first INIT (the sound is res/raw/pipe_clang.wav)
 
   FinalTeleOp/
     MainTeleOp          the match teleop: wires gamepads to mechanisms
@@ -390,6 +391,7 @@ Every dropout is counted, with the reason, and gamepad 1 rumbles the moment one 
 | Stick feel, slow mode speed | top of `MecanumDriveFinal.java` |
 | Auto volley timing (spin-up, pulse, pause, total feed) | top of `Volley.java` |
 | Pedro tuning | `FinalAuto/pedro/PedroTuning/Constants.java` |
+| Startup sound: the sound, or clang on every INIT | `TeamCode/src/main/res/raw/pipe_clang.wav` / top of `Shared/StartupSound.java` |
 
 Change the number instead of reverting a whole file.
 
@@ -410,6 +412,7 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 **Dec 10**
 - The strong autos went slow and wandered off the path. Two causes in the code. (1) The drive into the garden asked Pedro for 30 in/s, but Pedro only turns that into a fixed motor power and never checks the speed; on the robot that was about half the speed, and with a tired battery or sticky wheels it crawled and gave up before the garden. It is now held at the real 30 in/s. (2) Every time the Pinpoint missed three reads in a row the auto braked to a dead stop, so a flaky Pinpoint cable made the robot stutter along its paths. Short gaps are now bridged and it only brakes after a quarter of a second. In the simulator the garden drive takes 2.6 s instead of 3.5, Pinpoint blips cause no stops instead of 12, and every other run (walls, frozen robot, dead flywheel, weak autos) ends the same as before.
 - The auto screen shows how many Pinpoint reads were missed.
+- Startup sound: the first time any OpMode is INITed after the robot is turned on or new code is uploaded, the Driver Hub plays a metal pipe clang at full volume. The Control Hub has no speaker, so it always comes out of the Driver Hub, and the Driver Hub's own volume has the last word: turn it all the way up, the robot can't do that for you. To change it, replace `TeamCode/src/main/res/raw/pipe_clang.wav` with any short .wav of the same name. The clang is the "Metal pipe clang" from myinstants.com. To turn it off, delete `Shared/StartupSound.java`.
 
 **Dec 4**
 - The Pinpoint kept dropping out in MAIN TELEOP. That is its cable, power or the Pinpoint itself (see "When the Pinpoint drops out"), so the code now helps find which: the Drive line says why it has no heading (not answering, restarting, garbled readings, gyro fault) instead of "heading unavailable", and a "PINPOINT DROPPED OUT" line counts every dropout in the match, the longest and the last cause. Both teleops. Driving behaves exactly as before.
