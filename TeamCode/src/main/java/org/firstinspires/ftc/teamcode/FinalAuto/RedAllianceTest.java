@@ -109,4 +109,4 @@ public class RedAllianceTest extends AutoBase {
     public Path path1() {
         return Paths.line(start, path1).constant(path1);
     }
-}
+}             
