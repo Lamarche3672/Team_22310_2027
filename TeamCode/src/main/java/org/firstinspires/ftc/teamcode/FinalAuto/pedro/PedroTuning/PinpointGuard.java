@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.FinalAuto.pedro.PedroTuning;
 import com.pedropathing.localization.Localizer;
 import com.pedropathing.localization.MotionState;
 import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 import com.pedropathing.revhub.localizers.PinpointConfig;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
@@ -18,7 +19,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  * the tuners into "Pinpoint not ready" or to hand Pedro a pose of (0, 0, 0) mid-path.
  *
  * What this does instead:
- *   - a bad read is skipped: Pedro keeps getting the last good pose
+ *   - a bad read is skipped. Pedro gets the last good pose carried on at the speed the robot
+ *     was going (see state()), so a missed read or two does not look like a sudden stop
  *   - a run of bad reads lasting MAX_BAD_STREAK_SECONDS is a real fault, and update() throws
  *     with a message that says what to check (the light colour, the port, the cable)
  *   - a Pinpoint that restarted (its cable lost power) is caught, because it comes back
@@ -34,6 +36,11 @@ public final class PinpointGuard implements Localizer {
     /** While driving: bad reads for this long means the Pinpoint is gone, not just hiccuping. */
     public static final double MAX_BAD_STREAK_SECONDS = 1.0;
     private static final int MIN_BAD_STREAK_READS = 3;
+    /**
+     * While reads are missing the pose is carried on at the last measured speed, but only for
+     * this long. Past it the guess is no better than the last good pose.
+     */
+    public static final double MAX_GUESS_SECONDS = 0.25;
 
     private final String name;
     private final GoBildaPinpointDriver pinpoint;
@@ -41,6 +48,7 @@ public final class PinpointGuard implements Localizer {
     private final boolean allowPodFaults;
 
     private MotionState goodState;
+    private long goodStateNanos = System.nanoTime();
     private int goodTicksX;
     private int goodTicksY;
     private DeviceStatus status = DeviceStatus.NOT_READY;
@@ -108,16 +116,32 @@ public final class PinpointGuard implements Localizer {
             throw new IllegalStateException(explain());
     }
 
-    /** Always the last GOOD pose and velocity, never a failed read. */
+    /**
+     * Never a failed read. Between good reads the robot keeps moving, and handing Pedro the last
+     * good pose would tell it the robot had stopped dead, so it would shove harder to catch up.
+     * The Pinpoint itself keeps counting while the hub can't read it, so carrying the pose on
+     * at the last speed is close, and the next good read puts it exactly right again.
+     */
     @Override
     public MotionState state() {
-        return goodState;
+        if (badStreak == 0) return goodState;
+        double seconds = Math.min(secondsSince(goodStateNanos), MAX_GUESS_SECONDS);
+        Pose pose = goodState.pose();
+        Velocity velocity = goodState.velocity();
+        return MotionState.ofVelocity(new Pose(pose.x() + velocity.vx * seconds,
+                pose.y() + velocity.vy * seconds, pose.heading() + velocity.omega * seconds), velocity);
+    }
+
+    /** How long since the last good read, or 0 if the last read was good. */
+    public double blindSeconds() {
+        return badStreak == 0 ? 0 : secondsSince(goodStateNanos);
     }
 
     @Override
     public void setPose(Pose pose) {
         localizer.setPose(pose);
         goodState = localizer.state();
+        goodStateNanos = System.nanoTime();
     }
 
     @Override
@@ -169,6 +193,7 @@ public final class PinpointGuard implements Localizer {
             goodReads++;
             badStreak = 0;
             goodState = localizer.state();
+            goodStateNanos = System.nanoTime();
             goodTicksX = pinpoint.getEncoderX();
             goodTicksY = pinpoint.getEncoderY();
         } else if (badStreak++ == 0) {

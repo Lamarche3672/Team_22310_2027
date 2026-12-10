@@ -238,7 +238,10 @@ If it is wrong on the real robot, it is one number at the top of `Shared/HiveAim
 - The strong auto shoots both volleys from the start side, at the cell that is up when the match starts, so it scores whether or not the hive tips. To go back to shooting the second volley from across the field, set `SECOND_SHOT_FROM_START_SIDE` to false in `RedAllianceStrong.java`.
 - Each volley: the wheels spin for 2.5 s, then the index feeds one pollen at a time: belt on 0.5 s, then a wait until the wheels are back at speed (0.3 to 0.8 s), eight times, so the belt runs 4 s in all.
 - Garden run: both legs bow out into the field (about 15 inches from the bottom wall) for the part where the robot turns, because turning right beside the wall puts a corner into it. The garden point itself has not moved. The three bend points are next to it in `RedAllianceStrong.java`.
-- Every auto stops scoring at 24 s no matter what and parks, using whatever time is left up to 29 s. It selects MAIN TELEOP afterwards.
+- Garden speed: the drive into the garden is held at `GARDEN_SPEED_INCHES_PER_SECOND` (30 in/s) by measuring the real speed and adding power when the robot is slower. Pedro on its own only sends a fixed power for a speed, which on the real robot crawled at about half of it and sometimes gave up before the garden. If the intake now pushes pollen along instead of picking them up, lower that number (24 is the lowest it goes).
+- Pinpoint in auto: a missed read is bridged by carrying the position on at the speed the robot was going, so the robot no longer stops dead for every blip. Only after a quarter of a second with no reading does it brake, and after a second it gives up. The screen shows "Pinpoint: N reads missed, stopped M times": anything there is the same cable problem as in teleop (see "When the Pinpoint drops out").
+- Park: Kim's spot, x 11.7, y 93.6, heading 0.
+- Every auto stops scoring at 25 s no matter what and parks, using whatever time is left up to 29 s. It selects MAIN TELEOP afterwards.
 - A missing intake, flywheel or camera does not stop the auto. It still drives and parks.
 - Blue is red turned half a turn. Change red and blue changes too. Blue has never been on a field.
 - Flower pickup is written but switched off.
@@ -333,6 +336,7 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | ... Pinpoint sending garbled readings | A loose plug or a damaged cable |
 | ... Pinpoint gyro fault | Restart the OpMode with the robot still. If it comes back, the Pinpoint itself is faulty |
 | Pinpoint restarted - face forward, tap START | Pinpoint cable blipped. Point the robot away from you and tap START |
+| Pinpoint: N reads missed, stopped M times (auto) | The Pinpoint missed reads during the auto. It bridges short gaps and brakes for longer ones. Same cable problem as below |
 | PINPOINT DROPPED OUT N times | How often the Pinpoint stopped answering this match, even for a blip too short to feel. It should be zero. See "When the Pinpoint drops out" |
 | Index is waiting: flywheels still turning backwards | Only just after an outtake. It goes as soon as the wheels have slowed |
 | A FLYWHEEL READS 0 | Flywheel encoder cable or a jam |
@@ -402,6 +406,10 @@ No robot was available, so everything was checked on a laptop:
 That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or a number that needs tuning. That is what the checklist is for.
 
 ## What changed
+
+**Dec 10**
+- The strong autos went slow and wandered off the path. Two causes in the code. (1) The drive into the garden asked Pedro for 30 in/s, but Pedro only turns that into a fixed motor power and never checks the speed; on the robot that was about half the speed, and with a tired battery or sticky wheels it crawled and gave up before the garden. It is now held at the real 30 in/s. (2) Every time the Pinpoint missed three reads in a row the auto braked to a dead stop, so a flaky Pinpoint cable made the robot stutter along its paths. Short gaps are now bridged and it only brakes after a quarter of a second. In the simulator the garden drive takes 2.6 s instead of 3.5, Pinpoint blips cause no stops instead of 12, and every other run (walls, frozen robot, dead flywheel, weak autos) ends the same as before.
+- The auto screen shows how many Pinpoint reads were missed.
 
 **Dec 4**
 - The Pinpoint kept dropping out in MAIN TELEOP. That is its cable, power or the Pinpoint itself (see "When the Pinpoint drops out"), so the code now helps find which: the Drive line says why it has no heading (not answering, restarting, garbled readings, gyro fault) instead of "heading unavailable", and a "PINPOINT DROPPED OUT" line counts every dropout in the match, the longest and the last cause. Both teleops. Driving behaves exactly as before.

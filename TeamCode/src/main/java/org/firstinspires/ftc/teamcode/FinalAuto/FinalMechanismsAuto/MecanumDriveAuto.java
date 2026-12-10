@@ -4,6 +4,7 @@ import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 import static com.pedropathing.ivy.commands.Commands.waitUntil;
 
+import com.pedropathing.algorithm.Foresight;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.CommandBuilder;
@@ -50,8 +51,22 @@ public class MecanumDriveAuto {
      */
     public static final double SLOWEST_RELIABLE_INCHES_PER_SECOND = 24;
 
-    /** After this many bad Pinpoint reads in a row the position is stale: stop driving on it. */
-    public static final int BLIND_READS = 3;
+    // Keeping a slow drive at the speed asked for (see followSlowly). The limit handed to
+    // Pedro goes up by SPEED_KEEPER_GAIN in/s for every in/s too slow, each second, up to
+    // SPEED_KEEPER_MAX_BOOST times the speed asked for. It is left alone while the robot is
+    // getting going and once it is close enough to the end to be slowing down on purpose.
+    public static final double SPEED_KEEPER_GAIN = 2.0;
+    public static final double SPEED_KEEPER_MAX_BOOST = 2.0;
+    public static final double SPEED_KEEPER_START_SECONDS = 0.4;
+    public static final double SPEED_KEEPER_END_INCHES = 8;
+
+    /**
+     * Without a Pinpoint reading for this long, stop driving. Shorter gaps are bridged (see
+     * PinpointGuard.state()); stopping dead on every missed read made the robot stutter along
+     * its paths. At full speed 0.25 s is about 24 inches driven on a guess, which is as far as
+     * a guess should go.
+     */
+    public static final double BLIND_SECONDS = PinpointGuard.MAX_GUESS_SECONDS;
 
     // Camera aim. A reading that wants a turn bigger than this is more likely the wrong tag
     // (or a reflection) than a real error, so it is ignored.
@@ -64,6 +79,12 @@ public class MecanumDriveAuto {
     private Follower follower;
     private DcMotorEx[] driveMotors = new DcMotorEx[0];
     private String aimNote = "";
+    private boolean blind;
+    private int blindStops;
+    // The slow path being held at its speed right now, if any (see followSlowly).
+    private SpeedKeeper speedKeeper;
+    // The Pinpoint reads NOT_READY while it calibrates at INIT; those are not missed reads.
+    private long missedAtSetup;
 
     public void init(HardwareMap hardwareMap, Pose startPose) {
         follower = Constants.create(hardwareMap);
@@ -74,6 +95,10 @@ public class MecanumDriveAuto {
                 hardwareMap.get(DcMotorEx.class, Constants.drivetrainConfig.backRightName.get())};
         follower.setPose(startPose);
         follower.update();
+        blind = false;
+        blindStops = 0;
+        missedAtSetup = follower.localizer instanceof PinpointGuard
+                ? ((PinpointGuard) follower.localizer).skippedReads() : 0;
     }
 
     /** Call every loop: reads the Pinpoint and drives the motors. */
@@ -86,15 +111,18 @@ public class MecanumDriveAuto {
     }
 
     private void step() {
-        // While the Pinpoint is not answering, the last known position just sits there, and
-        // Pedro would keep driving on it at full speed. Brake instead, and keep reading; if it
-        // does not come back within a second PinpointGuard throws and the auto ends.
+        // While the Pinpoint is not answering, the position is only a guess, and Pedro would
+        // keep driving on it. After BLIND_SECONDS brake instead, and keep reading; if it does
+        // not come back within a second PinpointGuard throws and the auto ends.
         Localizer localizer = follower.localizer;
-        if (localizer instanceof PinpointGuard && ((PinpointGuard) localizer).badStreak() >= BLIND_READS) {
+        if (localizer instanceof PinpointGuard && ((PinpointGuard) localizer).blindSeconds() >= BLIND_SECONDS) {
+            if (!blind) blindStops++;
+            blind = true;
             localizer.update();
             follower.drivetrain.stop(true);
             return;
         }
+        blind = false;
         follower.update();
     }
 
@@ -125,6 +153,9 @@ public class MecanumDriveAuto {
 
     public void stop() {
         if (follower == null) return;
+        // STOP skips the end of whatever command was running, so put the speed limit back
+        // here too. It is shared by every OpMode until the app restarts.
+        if (speedKeeper != null) speedKeeper.end();
         try {
             // follower.stop() only changes Pedro's mode; the motors are zeroed explicitly
             // because nothing else will run after this at the end of an OpMode.
@@ -146,13 +177,22 @@ public class MecanumDriveAuto {
 
     /** Follows a path. Ends when it arrives, when timeoutMs is up, or when the robot is stuck. */
     public Command follow(Path path, double timeoutMs) {
+        return follow(path, timeoutMs, null);
+    }
+
+    private Command follow(Path path, double timeoutMs, SpeedKeeper keeper) {
         long[] startedNanos = new long[1];
         long[] lastMovedNanos = new long[1];
         return new CommandBuilder()
                 .setStart(() -> {
+                    if (keeper != null) keeper.beforeFollow();
                     follower.follow(path);
                     startedNanos[0] = System.nanoTime();
                     lastMovedNanos[0] = startedNanos[0];
+                    if (keeper != null) keeper.start();
+                })
+                .setExecute(() -> {
+                    if (keeper != null) keeper.update();
                 })
                 .setDone(() -> {
                     long now = System.nanoTime();
@@ -167,13 +207,78 @@ public class MecanumDriveAuto {
                     if (follower.following() && !follower.atParametricEnd()) {
                         follower.hold(follower.pose());
                     }
+                    if (keeper != null) keeper.end();
                 });
     }
 
-    /** Like follow(), with a top speed. Used while intaking so pollen are not bulldozed. */
+    /**
+     * Like follow(), with a top speed. Used while intaking so pollen are not bulldozed.
+     *
+     * Pedro turns the speed into a fixed motor power and never checks what speed that gives.
+     * On a real robot (friction, a tired battery, pollen dragging) that was well under the
+     * speed asked for, and on a bad run the robot crawled and gave up before it reached the
+     * garden. So while this path runs, the speed handed to Pedro is raised whenever the robot
+     * is slower than asked, and comes back down once it catches up.
+     */
     public Command followSlowly(Path path, double inchesPerSecond, double timeoutMs) {
-        double limit = Math.max(inchesPerSecond, SLOWEST_RELIABLE_INCHES_PER_SECOND);
-        return follow(path.with(Constants.foresightConfig.maxVelocityConstraint.at(limit)), timeoutMs);
+        double speed = Math.max(inchesPerSecond, SLOWEST_RELIABLE_INCHES_PER_SECOND);
+        return follow(path.with(Constants.foresightConfig.maxVelocityConstraint.at(speed)), timeoutMs,
+                new SpeedKeeper(speed));
+    }
+
+    /** Holds a slow path at its speed. See followSlowly(). */
+    private final class SpeedKeeper {
+        private final double wanted;
+        private double limit;
+        private double limitBefore;
+        private Path path;
+        private long startNanos;
+        private long lastNanos;
+
+        SpeedKeeper(double wanted) {
+            this.wanted = wanted;
+        }
+
+        /** Pedro's own limit, to put back afterwards. The path sets its own when it starts. */
+        void beforeFollow() {
+            limitBefore = Constants.foresightConfig.maxVelocityConstraint.get();
+            speedKeeper = this;
+        }
+
+        void start() {
+            path = follower.currentPath();
+            limit = wanted;
+            startNanos = System.nanoTime();
+            lastNanos = startNanos;
+        }
+
+        void update() {
+            long now = System.nanoTime();
+            double seconds = (now - lastNanos) / 1e9;
+            lastNanos = now;
+            // Braked for the Pinpoint: the speed reading is stale and the robot is held still
+            // on purpose, so adding power for it would only make it lurch when it lets go.
+            if (blind) return;
+            if (!follower.following() || follower.currentPath() != path || follower.atParametricEnd()) return;
+            if ((now - startNanos) / 1e9 < SPEED_KEEPER_START_SECONDS) return;
+            if (follower.remainingDistance() < SPEED_KEEPER_END_INCHES) return;
+            if (follower.algorithm() instanceof Foresight && ((Foresight) follower.algorithm()).isBraking()) return;
+            double speed = Math.abs(follower.tangentialVelocity());
+            limit += SPEED_KEEPER_GAIN * (wanted - speed) * seconds;
+            limit = Math.max(wanted, Math.min(wanted * SPEED_KEEPER_MAX_BOOST, limit));
+            Constants.foresightConfig.maxVelocityConstraint.set(limit);
+        }
+
+        /**
+         * The raised limit must never outlive this path. Only puts it back if this path really
+         * started: a sequence that is cut short also ends the steps it never reached, and those
+         * have no limit to put back.
+         */
+        void end() {
+            if (speedKeeper != this) return;
+            speedKeeper = null;
+            Constants.foresightConfig.maxVelocityConstraint.set(limitBefore);
+        }
     }
 
     public Command waitUntilSettled(Pose target, double timeoutMs) {
@@ -270,5 +375,12 @@ public class MecanumDriveAuto {
             telemetry.addData("Distance left on path (in)", "%.1f", follower.distanceToEndpoint());
         }
         if (!aimNote.isEmpty()) telemetry.addData("Last aim", aimNote);
+        if (follower.localizer instanceof PinpointGuard) {
+            long missed = ((PinpointGuard) follower.localizer).skippedReads() - missedAtSetup;
+            if (missed > 0) {
+                telemetry.addData("Pinpoint", "%d reads missed, stopped %d time%s for it. Check its cable.",
+                        missed, blindStops, blindStops == 1 ? "" : "s");
+            }
+        }
     }
 }
