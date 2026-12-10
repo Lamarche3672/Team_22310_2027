@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+<title>IF RED auto route</title>
+<defs>
+<marker id="ah-ink" viewBox="0 0 16 14" refX="4" refY="7" markerWidth="20" markerHeight="17.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L16,7 L0,14 L4,7 Z" fill="#EEF0F3"/></marker>
+<marker id="ah-amber" viewBox="0 0 16 14" refX="4" refY="7" markerWidth="20" markerHeight="17.5" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L16,7 L0,14 L4,7 Z" fill="#FFB224"/></marker>
+<clipPath id="hive"><rect x="381.6" y="352" width="266.4" height="296" rx="16"/></clipPath>
+</defs>
+<rect width="1600" height="1000" fill="#0F1115"/>
+<rect x="56" y="56" width="888" height="888" rx="6" fill="#171A21"/>
+<line x1="204" y1="56" x2="204" y2="944" stroke="#262B34" stroke-width="1.5"/>
+<line x1="56" y1="204" x2="944" y2="204" stroke="#262B34" stroke-width="1.5"/>
+<line x1="352" y1="56" x2="352" y2="944" stroke="#262B34" stroke-width="1.5"/>
+<line x1="56" y1="352" x2="944" y2="352" stroke="#262B34" stroke-width="1.5"/>
+<line x1="500" y1="56" x2="500" y2="944" stroke="#262B34" stroke-width="1.5"/>
+<line x1="56" y1="500" x2="944" y2="500" stroke="#262B34" stroke-width="1.5"/>
+<line x1="648" y1="56" x2="648" y2="944" stroke="#262B34" stroke-width="1.5"/>
+<line x1="56" y1="648" x2="944" y2="648" stroke="#262B34" stroke-width="1.5"/>
+<line x1="796" y1="56" x2="796" y2="944" stroke="#262B34" stroke-width="1.5"/>
+<line x1="56" y1="796" x2="944" y2="796" stroke="#262B34" stroke-width="1.5"/>
+<rect x="648" y="56" width="148" height="74" fill="#6B8CFF" fill-opacity="0.17"/>
+<path d="M648 56V130H796V56" fill="none" stroke="#6B8CFF" stroke-width="6" stroke-linejoin="round"/>
+<rect x="204" y="870" width="148" height="74" fill="#FF5A5F" fill-opacity="0.17"/>
+<path d="M204 944V870H352V944" fill="none" stroke="#FF5A5F" stroke-width="6" stroke-linejoin="round"/>
+<rect x="56" y="56" width="26" height="148" fill="#6B8CFF" fill-opacity="0.272"/>
+<rect x="56" y="56" width="6" height="148" fill="#6B8CFF"/>
+<g><circle cx="71" cy="68" r="8" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M67 68h8M71 64v8" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="71" cy="87" r="8" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M67 87h8M71 83v8" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="71" cy="106" r="8" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M67 106h8M71 102v8" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="71" cy="125" r="8" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M67 125h8M71 121v8" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<rect x="918" y="796" width="26" height="74" fill="#FF5A5F" fill-opacity="0.272"/>
+<rect x="938" y="796" width="6" height="74" fill="#FF5A5F"/>
+<g><circle cx="929" cy="809" r="8" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M925 809h8M929 805v8" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="929" cy="833" r="8" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M925 833h8M929 829v8" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="929" cy="857" r="8" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M925 857h8M929 853v8" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<polygon points="371,73 361.5,89.5 342.5,89.5 333,73 342.5,56.5 361.5,56.5" fill="#3A2C12" stroke="#FFB224" stroke-width="2.5" stroke-linejoin="round"/>
+<g><circle cx="352" cy="73" r="6.5" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M348.8 73h6.5M352 69.8v6.5" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<polygon points="943.5,361.5 927,371 910.5,361.5 910.5,342.5 927,333 943.5,342.5" fill="#3A2C12" stroke="#FFB224" stroke-width="2.5" stroke-linejoin="round"/>
+<g><circle cx="927" cy="352" r="6.5" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M923.8 352h6.5M927 348.8v6.5" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<polygon points="89.5,657.5 73,667 56.5,657.5 56.5,638.5 73,629 89.5,638.5" fill="#3A2C12" stroke="#FFB224" stroke-width="2.5" stroke-linejoin="round"/>
+<g><circle cx="73" cy="648" r="6.5" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M69.8 648h6.5M73 644.8v6.5" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<polygon points="667,927 657.5,943.5 638.5,943.5 629,927 638.5,910.5 657.5,910.5" fill="#3A2C12" stroke="#FFB224" stroke-width="2.5" stroke-linejoin="round"/>
+<g><circle cx="648" cy="927" r="6.5" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M644.8 927h6.5M648 923.8v6.5" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<rect x="381.6" y="352" width="266.4" height="296" rx="16" fill="#1C2028"/>
+<g clip-path="url(#hive)">
+<rect x="381.6" y="352" width="266.4" height="148" fill="#6B8CFF" fill-opacity="0.17"/>
+<rect x="381.6" y="500" width="266.4" height="148" fill="#FF5A5F" fill-opacity="0.17"/>
+</g>
+<rect x="508.8" y="352" width="12" height="296" fill="#353C47"/>
+<line x1="381.6" y1="500" x2="648" y2="500" stroke="#353C47" stroke-width="7"/>
+<polygon points="392.8,426 419.8,379.2 473.8,379.2 500.8,426 473.8,472.8 419.8,472.8" fill="#6B8CFF" fill-opacity="0.22100000000000003" stroke="#6B8CFF" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="528.8,426 555.8,379.2 609.8,379.2 636.8,426 609.8,472.8 555.8,472.8" fill="#6B8CFF" fill-opacity="0.22100000000000003" stroke="#6B8CFF" stroke-width="3.5" stroke-linejoin="round"/>
+<g><circle cx="446.8" cy="401" r="10" fill="#6B8CFF" stroke="#1C2028" stroke-width="1.5"/><path d="M441.8 401h10M446.8 396v10" stroke="#1C2028" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="446.8" cy="426" r="10" fill="#6B8CFF" stroke="#1C2028" stroke-width="1.5"/><path d="M441.8 426h10M446.8 421v10" stroke="#1C2028" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="446.8" cy="451" r="10" fill="#6B8CFF" stroke="#1C2028" stroke-width="1.5"/><path d="M441.8 451h10M446.8 446v10" stroke="#1C2028" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<polygon points="392.8,574 419.8,527.2 473.8,527.2 500.8,574 473.8,620.8 419.8,620.8" fill="#FF5A5F" fill-opacity="0.22100000000000003" stroke="#FF5A5F" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="528.8,574 555.8,527.2 609.8,527.2 636.8,574 609.8,620.8 555.8,620.8" fill="#FF5A5F" fill-opacity="0.22100000000000003" stroke="#FF5A5F" stroke-width="3.5" stroke-linejoin="round"/>
+<g><circle cx="582.8" cy="549" r="10" fill="#FF5A5F" stroke="#1C2028" stroke-width="1.5"/><path d="M577.8 549h10M582.8 544v10" stroke="#1C2028" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="582.8" cy="574" r="10" fill="#FF5A5F" stroke="#1C2028" stroke-width="1.5"/><path d="M577.8 574h10M582.8 569v10" stroke="#1C2028" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<g><circle cx="582.8" cy="599" r="10" fill="#FF5A5F" stroke="#1C2028" stroke-width="1.5"/><path d="M577.8 599h10M582.8 594v10" stroke="#1C2028" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<rect x="381.6" y="352" width="266.4" height="296" rx="16" fill="none" stroke="#4C5462" stroke-width="2.5"/>
+<circle cx="514.8" cy="500" r="11" fill="#1C2028" stroke="#4C5462" stroke-width="3"/>
+<text x="514.8" y="340" text-anchor="middle" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="13" letter-spacing="3" fill="#8B93A1">HIVE</text>
+<rect x="52" y="52" width="896" height="896" rx="8" fill="none" stroke="#3A414D" stroke-width="8"/>
+<path d="M842 600 C812 680, 790 790, 837 821.8" fill="none" stroke="#171A21" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M842 600 C812 680, 790 790, 837 821.8" fill="none" stroke="#EEF0F3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M810.5 859.5 L299.8 630.8" fill="none" stroke="#171A21" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M810.5 859.5 L299.8 630.8" fill="none" stroke="#EEF0F3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M231.8 626 C231.8 710, 171.9 728.2, 157.9 703.2" fill="none" stroke="#171A21" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M231.8 626 C231.8 710, 171.9 728.2, 157.9 703.2" fill="none" stroke="#EEF0F3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M125.9 586.2 C123.9 510.2, 171.8 502, 191.8 532" fill="none" stroke="#171A21" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M125.9 586.2 C123.9 510.2, 171.8 502, 191.8 532" fill="none" stroke="#EEF0F3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M261.8 627 L272 827" fill="none" stroke="#171A21" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M261.8 627 L272 827" fill="none" stroke="#EEF0F3" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah-ink)"/>
+<path d="M796.8 544 Q734 530, 668 560" fill="none" stroke="#FFB224" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 11" marker-end="url(#ah-amber)"/>
+<path d="M307.8 566 Q333.9 552, 360 566" fill="none" stroke="#FFB224" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 11" marker-end="url(#ah-amber)"/>
+<rect x="804.8" y="501.4" width="92" height="92" rx="14" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="5"/>
+<text x="850.8" y="561.4" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="40" fill="#0F1115">1</text>
+<rect x="821" y="838.8" width="92" height="92" rx="14" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="5"/>
+<text x="867" y="898.8" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="40" fill="#0F1115">2</text>
+<rect x="89.9" y="590.2" width="92" height="92" rx="14" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="5"/>
+<text x="135.9" y="650.2" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="40" fill="#0F1115">4</text>
+<rect x="232" y="846" width="92" height="92" rx="14" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="5"/>
+<text x="278" y="906" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="40" fill="#0F1115">6</text>
+<rect x="209.8" y="528" width="92" height="92" rx="14" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="5"/>
+<text x="255.8" y="585.9" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="34" fill="#0F1115">3·5</text>
+<text x="1004" y="96" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="15" letter-spacing="4" fill="#8B93A1">AUTO ROUTE</text>
+<text x="1000" y="214" font-family="'DIN Condensed', 'Barlow Condensed', 'Arial Narrow', sans-serif" font-weight="700" font-size="138" letter-spacing="1" fill="#EEF0F3">IF <tspan fill="#FF5A5F">RED</tspan></text>
+<line x1="1004" y1="262" x2="1544" y2="262" stroke="#262B34" stroke-width="1.5"/>
+<rect x="1006" y="296" width="48" height="48" rx="11" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="3.5"/>
+<text x="1030" y="330" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="27" fill="#0F1115">1</text>
+<text x="1080" y="318" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="26" fill="#EEF0F3">Start, shoot</text>
+<text x="1080" y="342" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="18" fill="#8B93A1">Tips the hive</text>
+<rect x="1006" y="368" width="48" height="48" rx="11" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="3.5"/>
+<text x="1030" y="402" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="27" fill="#0F1115">2</text>
+<text x="1080" y="390" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="26" fill="#EEF0F3">Intake</text>
+<text x="1080" y="414" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="18" fill="#8B93A1">Garden</text>
+<rect x="1006" y="440" width="48" height="48" rx="11" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="3.5"/>
+<text x="1030" y="474" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="27" fill="#0F1115">3</text>
+<text x="1080" y="474" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="26" fill="#EEF0F3">Shoot</text>
+<rect x="1006" y="512" width="48" height="48" rx="11" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="3.5"/>
+<text x="1030" y="546" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="27" fill="#0F1115">4</text>
+<text x="1080" y="534" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="26" fill="#EEF0F3">Intake</text>
+<text x="1080" y="558" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="18" fill="#8B93A1">Flower</text>
+<rect x="1006" y="584" width="48" height="48" rx="11" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="3.5"/>
+<text x="1030" y="618" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="27" fill="#0F1115">5</text>
+<text x="1080" y="618" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="26" fill="#EEF0F3">Shoot</text>
+<rect x="1006" y="656" width="48" height="48" rx="11" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="3.5"/>
+<text x="1030" y="690" text-anchor="middle" font-family="'DIN Alternate', 'DIN', Arial, sans-serif" font-weight="700" font-size="27" fill="#0F1115">6</text>
+<text x="1080" y="690" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="26" fill="#EEF0F3">Park</text>
+<line x1="1004" y1="748" x2="1544" y2="748" stroke="#262B34" stroke-width="1.5"/>
+<text x="1004" y="786" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="15" letter-spacing="4" fill="#8B93A1">KEY</text>
+<path d="M1006 816 h28" stroke="#EEF0F3" stroke-width="4.5" stroke-linecap="round" marker-end="url(#ah-ink)"/>
+<text x="1068" y="823" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Drive</text>
+<path d="M1006 856 h28" stroke="#FFB224" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 11" marker-end="url(#ah-amber)"/>
+<text x="1068" y="863" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Shot</text>
+<rect x="1014" y="882" width="28" height="28" rx="7" fill="#EEF0F3" stroke="#FF5A5F" stroke-width="3"/>
+<text x="1068" y="903" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Robot, with its step</text>
+<g><circle cx="1028" cy="936" r="9" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M1023.5 936h9M1028 931.5v9" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<text x="1068" y="943" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Pollen</text>
+<polygon points="1316,816 1308,829.9 1292,829.9 1284,816 1292,802.1 1308,802.1" fill="#3A2C12" stroke="#FFB224" stroke-width="2.5" stroke-linejoin="round"/>
+<g><circle cx="1300" cy="816" r="5.5" fill="#F5AE33" stroke="#6B4500" stroke-width="1.5"/><path d="M1297.2 816h5.5M1300 813.2v5.5" stroke="#6B4500" stroke-width="1.4" stroke-linecap="round" opacity=".6"/></g>
+<text x="1340" y="823" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Flower</text>
+<rect x="1286" y="842" width="14" height="28" fill="#FF5A5F" fill-opacity="0.272"/><rect x="1286" y="842" width="4" height="28" fill="#FF5A5F"/>
+<rect x="1302" y="842" width="14" height="28" fill="#6B8CFF" fill-opacity="0.272"/><rect x="1302" y="842" width="4" height="28" fill="#6B8CFF"/>
+<text x="1340" y="863" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Garden</text>
+<rect x="1284" y="888" width="32" height="22" fill="#FF5A5F" fill-opacity="0.17"/><path d="M1284 910 V888 H1316 V910" fill="none" stroke="#FF5A5F" stroke-width="4" stroke-linejoin="round"/>
+<text x="1340" y="903" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Park zone</text>
+<polygon points="1283,936 1291.5,921.5 1308.5,921.5 1317,936 1308.5,950.5 1291.5,950.5" fill="#FF5A5F" fill-opacity="0.22100000000000003" stroke="#FF5A5F" stroke-width="3" stroke-linejoin="round"/>
+<text x="1340" y="943" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="19" fill="#EEF0F3">Hive cell</text>
+</svg>
