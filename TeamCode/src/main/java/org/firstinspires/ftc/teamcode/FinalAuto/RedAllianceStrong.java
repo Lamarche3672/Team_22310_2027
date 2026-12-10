@@ -14,13 +14,33 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 
 import org.firstinspires.ftc.teamcode.FinalAuto.FinalMechanismsAuto.FlywheelAuto;
 
+/**
+ * RED ALLIANCE STRONG: the 8-pollen auto.
+ *
+ *   1. shoot the 4 preloads from the start position
+ *   2. drive into the garden with the intake on and collect 4 more
+ *   3. drive back beside the start position, spinning the flywheels up on the way
+ *   4. shoot those 4 from there, into the same cell as the preloads
+ *   then AutoBase parks.
+ *
+ * Both volleys go in from the start side on purpose. Only the cell that is tilted up can be
+ * scored in, and at the start of a match that is the one on this side. Shooting the second
+ * volley from across the field (how this auto used to run) only scores if the hive has
+ * tipped by then, and if it has not, four pollen are wasted. See SECOND_SHOT_FROM_START_SIDE.
+ *
+ * Every shot is aimed with the camera when it can see the hive (see Volley). The headings
+ * below only have to be close; they are what is used when the camera sees nothing.
+ *
+ * All positions are red-alliance coordinates in inches. BlueAllianceStrong reuses this class
+ * with everything turned half a turn, so do not write blue numbers in here.
+ */
 @Autonomous(name = "Red Alliance Strong", group = "Autonomous", preselectTeleOp = "MAIN TELEOP")
 public class RedAllianceStrong extends AutoBase {
 
-    // HIGH_VELOCITY = the team's set speed, the one dialed in with the D-PAD in teleop.
+    // HIGH_VELOCITY = the team's set speed, the one dialled in with the D-PAD in teleop.
     // Separate names so a spot can be given its own number here if it ever needs one.
     private static final double FIRST_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
-    static final double SECOND_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
+    private static final double SECOND_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
     private static final double FLOWER_SHOT_VELOCITY = FlywheelAuto.HIGH_VELOCITY;
 
     // ---- garden run
@@ -36,7 +56,7 @@ public class RedAllianceStrong extends AutoBase {
     // ---- where the second volley is shot from
     /**
      * true:  beside the start position, at the cell that is up when the match starts. Scores
-     *        whether the hive tips.
+     *        whether or not the hive tips.
      * false: across the field at point33GoforSecondshot, at the other cell. Only scores if the
      *        hive has tipped by the time we get there.
      */
@@ -48,10 +68,10 @@ public class RedAllianceStrong extends AutoBase {
     private static final double CROSS_TURN_DONE_AT = 0.65;
     /** The turn back toward the hive is finished 70% of the way, so the robot arrives already facing it. */
     private static final double RETURN_TURN_DONE_AT = 0.7;
-    static final double RETURN_TIMEOUT_MS = 4000;
+    private static final double RETURN_TIMEOUT_MS = 4000;
 
     // ---- optional third cycle from a flower. Off: the robot cannot take pollen out of flowers yet.
-    static final boolean FLOWER_CYCLE = false;
+    private static final boolean FLOWER_CYCLE = false;
     private static final double FLOWER_SPEED_INCHES_PER_SECOND = 25;
     private static final double FLOWER_INTAKE_MS = 1500;
     private static final double FLOWER_TIMEOUT_MS = 3000;
@@ -71,7 +91,7 @@ public class RedAllianceStrong extends AutoBase {
     private final Pose start = poseFactory.of(56, 8, 270);
     private final Pose point12CollectLeftGarden = poseFactory.of(10.7481, 10.2282, 200);
     // Both garden legs used to be straight lines a couple of inches from the bottom wall,
-    // with the robot turning on the way. A square robot is the widest corner to corner, so
+    // with the robot turning on the way. A square robot is widest corner to corner, so
     // turning that close put a corner into the wall; it then dragged along it or stopped
     // dead, and a robot that stops for 0.6 s gives up the drive. These points pull each leg
     // out into the field for the part where the robot turns. They only bend the route (the
@@ -80,9 +100,18 @@ public class RedAllianceStrong extends AutoBase {
     private final Pose intoTheGarden = poseFactory.of(30, 14, 200);
     private final Pose outOfTheGarden = poseFactory.of(22, 24, 200);
     private final Pose point33GoforSecondshot = poseFactory.of(42.6823, 124.02, 100);
+    /**
+     * The start-side spot for the second volley: the start position moved 3 inches off the
+     * wall. Driving back to a spot that touches the wall would have the robot leaning on it
+     * and never quite "arriving"; 3 inches makes no difference to the shot.
+     */
     private final Pose secondShotNearStart = poseFactory.of(56, 11, 270);
     private final Pose secondShot = SECOND_SHOT_FROM_START_SIDE ? secondShotNearStart : point33GoforSecondshot;
     private final Pose flowerPickup = poseFactory.of(45.4524, 133.9783, 90);
+    /**
+     * Kim's park spot (Dec 3), 14 inches further down the field than the old (12, 108). Keep x
+     * off the wall: touching it at the end loses the LEAVE points.
+     */
     private final Pose parking = poseFactory.of(11.7, 93.6, 0);
 
     @Override

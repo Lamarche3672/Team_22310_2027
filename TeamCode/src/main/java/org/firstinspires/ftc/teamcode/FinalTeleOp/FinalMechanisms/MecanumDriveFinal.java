@@ -89,6 +89,17 @@ public class MecanumDriveFinal {
     private boolean wasNearStart = true;
     private boolean forwardFromAuto;
 
+    // What the Pinpoint said when it last gave no heading, and a count of those for the match.
+    // Even dropouts too short for the drivers to notice are counted: a Pinpoint that is wired
+    // right should have none, so even one or two short ones point at a loose plug.
+    private GoBildaPinpointDriver.DeviceStatus lastStatus;
+    private boolean lastHeadingWasNaN;
+    private int dropouts;
+    private int restarts;
+    private long dropoutSinceNanos;
+    private double longestDropoutSeconds;
+    private String lastDropoutCause;
+
     /** For OpModes that only have a drive (the tag align test). MAIN TELEOP shares one Battery. */
     public void init(HardwareMap hardwareMap) {
         init(hardwareMap, new Battery(hardwareMap));
@@ -116,6 +127,13 @@ public class MecanumDriveFinal {
         wasNearStart = true;
         slow = false;
         initNanos = System.nanoTime();
+        lastStatus = null;
+        lastHeadingWasNaN = false;
+        dropouts = 0;
+        restarts = 0;
+        dropoutSinceNanos = 0;
+        longestDropoutSeconds = 0;
+        lastDropoutCause = null;
 
         // The Pinpoint is optional: without it we can still drive, just not field-centric.
         try {
@@ -345,9 +363,26 @@ public class MecanumDriveFinal {
                 && status != GoBildaPinpointDriver.DeviceStatus.FAULT_BAD_READ
                 && status != GoBildaPinpointDriver.DeviceStatus.FAULT_IMU_RUNAWAY;
         headingReady = gyroUsable && Double.isFinite(heading);
-        if (!headingReady) return;
+        lastStatus = status;
+        lastHeadingWasNaN = !Double.isFinite(heading);
 
         long now = System.nanoTime();
+        if (!headingReady) {
+            // Before the first heading it is still starting up, not dropping out.
+            if (hadHeading) {
+                if (dropoutSinceNanos == 0) {
+                    dropoutSinceNanos = now;
+                    dropouts++;
+                }
+                lastDropoutCause = pinpointProblem();
+            }
+            return;
+        }
+        if (dropoutSinceNanos != 0) {
+            longestDropoutSeconds = Math.max(longestDropoutSeconds, (now - dropoutSinceNanos) / 1e9);
+            dropoutSinceNanos = 0;
+        }
+
         // Spotting a Pinpoint that restarted (its cable lost power for a moment): it comes
         // back reading "at the start, facing zero" although we had driven away. Its heading
         // is then meaningless until the driver sets forward again.
@@ -355,6 +390,7 @@ public class MecanumDriveFinal {
                 && Math.hypot(pinpoint.getPosX(DistanceUnit.INCH), pinpoint.getPosY(DistanceUnit.INCH)) < 1.0;
         if (hadHeading && nearStart && !wasNearStart
                 && now - lastGoodHeadingNanos > HEADING_HOLD_SECONDS * 1e9) {
+            if (!needsRezero) restarts++;
             needsRezero = true;
         }
         wasNearStart = nearStart;
@@ -422,7 +458,46 @@ public class MecanumDriveFinal {
         if (isWaitingForHeading()) return "STOPPED: waiting for Pinpoint";
         if (pinpoint == null) return "ROBOT-CENTRIC: no Pinpoint in the robot config";
         if (needsRezero) return "ROBOT-CENTRIC: Pinpoint restarted - face forward, tap START";
-        return "ROBOT-CENTRIC: Pinpoint heading unavailable";
+        if (!hadHeading) return "ROBOT-CENTRIC: Pinpoint never gave a heading: " + pinpointProblem();
+        return "ROBOT-CENTRIC: Pinpoint " + pinpointProblem();
+    }
+
+    /**
+     * Why the Pinpoint is giving no heading, in words that say what to look at. The SDK's
+     * driver only calls a read "bad" when the numbers are nonsense (NaN, or a jump of metres
+     * or of over 100 radians between two reads), so none of these come from driving hard:
+     * they are the wiring, the power, or the Pinpoint itself.
+     */
+    private String pinpointProblem() {
+        if (lastStatus == GoBildaPinpointDriver.DeviceStatus.NOT_READY) {
+            return "not answering (its cable or plug, at either end)";
+        }
+        if (lastStatus == GoBildaPinpointDriver.DeviceStatus.CALIBRATING) {
+            return "restarting (it lost power for a moment: its cable, or the battery dipping)";
+        }
+        if (lastStatus == GoBildaPinpointDriver.DeviceStatus.FAULT_BAD_READ) {
+            return "sending garbled readings (a loose plug or damaged cable)";
+        }
+        if (lastStatus == GoBildaPinpointDriver.DeviceStatus.FAULT_IMU_RUNAWAY) {
+            return "gyro fault (restart the OpMode with the robot still; if it comes back, the Pinpoint is faulty)";
+        }
+        if (lastHeadingWasNaN) return "sent no heading";
+        return "heading unavailable";
+    }
+
+    /**
+     * The Pinpoint's dropouts so far, for the pit crew, or null if it has had none. A
+     * dropout that is over shows how long it was; one still going counts up.
+     */
+    public String pinpointHistory() {
+        if (dropouts == 0 && restarts == 0) return null;
+        double longest = longestDropoutSeconds;
+        if (dropoutSinceNanos != 0) longest = Math.max(longest, (System.nanoTime() - dropoutSinceNanos) / 1e9);
+        String text = String.format("PINPOINT DROPPED OUT %d time%s (longest %s", dropouts, dropouts == 1 ? "" : "s",
+                longest < 1 ? String.format("%.0f ms", longest * 1000) : String.format("%.1f s", longest));
+        if (restarts > 0) text += String.format(", restarted %d", restarts);
+        if (lastDropoutCause != null) text += ", last: " + lastDropoutCause;
+        return text + "). Zero is normal: check its cable. TEST: Pinpoint check finds which plug.";
     }
 
     // ------------------------------------------------------------------ telemetry

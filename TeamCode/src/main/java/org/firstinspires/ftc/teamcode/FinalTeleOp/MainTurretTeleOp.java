@@ -40,6 +40,7 @@ import org.firstinspires.ftc.teamcode.Shared.Battery;
 import org.firstinspires.ftc.teamcode.Shared.HiveAim;
 import org.firstinspires.ftc.teamcode.Shared.HubReset;
 import org.firstinspires.ftc.teamcode.Shared.IntakeAndIndex;
+import org.firstinspires.ftc.teamcode.Shared.ShotTable;
 
 import java.util.OptionalDouble;
 
@@ -51,7 +52,9 @@ import java.util.OptionalDouble;
  *
  * The turret is two Axon servos on the turret gear, 1:1, so 10 degrees on a servo is 10 degrees
  * on the turret. Both servos are always given the same angle. There is no hood: the aim is
- * left / right only, and the shot speed is the one set speed from the shooter menu.
+ * left / right only, and how far the shot goes is down to the flywheel speed. That follows the
+ * distance to the hive (Shared/ShotTable), which the drive team teaches with a few real shots
+ * on the shooter menu's "Shot here" line. Until they have, it is the one set speed.
  *
  * Where to point it, best first:
  *   1. The Limelight (fixed to the chassis, looking out the front). Whenever it sees our hive,
@@ -254,6 +257,7 @@ public class MainTurretTeleOp extends OpMode {
         }
         try {
             shooter.init(hardwareMap, battery);
+            shooter.useShotTable(ShotTable.load());
             shooterOk = true;
         } catch (RuntimeException e) {
             problems += "FLYWHEEL OFF: " + e.getMessage() + "\n";
@@ -379,6 +383,7 @@ public class MainTurretTeleOp extends OpMode {
         // flywheels are still turning backwards after an outtake.
         double feedScale = 1.0;
         if (shooterOk) {
+            updateShotDistance();
             shooter.loop(telemetry, gamepad1);
             feedScale = shooter.feedScale();
         }
@@ -531,6 +536,29 @@ public class MainTurretTeleOp extends OpMode {
     }
 
     /**
+     * Tells the shooter how far the hive is from the turret, for the shot speed. The spot on the
+     * map is best: it is steadier than any one picture and still there with the hive off to the
+     * side. When it is still only the starting guess, the camera's own distance (two tags in
+     * view) beats it. The guess is passed on as a guess: the speed can use it, but no shot can
+     * be saved against it.
+     */
+    private void updateShotDistance() {
+        double fromMap = Double.NaN;
+        boolean mapSure = false;
+        if (odometryOk && hive.isKnown()) {
+            double heading = drive.rawHeading();
+            double turretX = robotX + TURRET_FORWARD_INCHES * Math.cos(heading) - TURRET_LEFT_INCHES * Math.sin(heading);
+            double turretY = robotY + TURRET_FORWARD_INCHES * Math.sin(heading) + TURRET_LEFT_INCHES * Math.cos(heading);
+            fromMap = Math.hypot(hive.x() - turretX, hive.y() - turretY);
+            mapSure = hive.distanceIsSure(turretX, turretY);
+        }
+        double fromCamera = aimOk ? aim.distanceInches() : Double.NaN;
+        if (mapSure) shooter.setShotDistance(fromMap, true);
+        else if (Double.isFinite(fromCamera)) shooter.setShotDistance(fromCamera, true);
+        else shooter.setShotDistance(fromMap, false);
+    }
+
+    /**
      * Turn power toward the spot odometry remembers (positive = turn right, like the stick), or
      * NaN if there is none. A plain version of the auto aim's turn: it only has to get the hive
      * in front of the camera, and the auto aim does the fine part from there.
@@ -678,6 +706,8 @@ public class MainTurretTeleOp extends OpMode {
         telemetry.addData("Pinpoint", drive.getHeadingStatus());
         telemetry.addData("Field heading (deg)", drive.getFieldHeadingDegrees());
         telemetry.addData("Drive", drive.getDriveStatus());
+        String pinpointHistory = drive.pinpointHistory();
+        if (pinpointHistory != null) telemetry.addLine(pinpointHistory);
         drive.addPowerTelemetry(telemetry);
         telemetry.addLine("START (gamepad 2): make current robot direction field-forward");
     }
