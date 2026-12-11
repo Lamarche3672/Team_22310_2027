@@ -278,7 +278,7 @@ teamcode/
     ShooterSettings     the set speed and P, I, F, saved on the Control Hub
     HubReset            recovering when a hub loses power
     AutoHandoff         tells teleop which way the robot faced when auto ended
-    StartupSound        the metal pipe clang at the first INIT (the sound is res/raw/pipe_clang.wav)
+    StartupSound        the metal pipe clang at power-on (the sound is res/raw/pipe_clang.wav)
 
   FinalTeleOp/
     MainTeleOp          the match teleop: wires gamepads to mechanisms
@@ -411,6 +411,9 @@ No robot was available, so everything was checked on a laptop:
 That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or a number that needs tuning. That is what the checklist is for.
 
 ## What changed
+
+**Dec 11**
+- Startup sound: it now clangs when the robot is turned on, about a second and a half after the Driver Hub connects, instead of waiting for the first INIT. Still once per power-up (or code upload). If the Driver Hub was somehow missed, the first INIT plays it. Nothing to hear? In the Driver Station app's settings, Sound has to be on, and the Driver Hub's media volume up. And new code only reaches the robot when it is installed from Android Studio, not when it is pushed to GitHub.
 
 **Dec 10**
 - The strong autos went slow and wandered off the path. Two causes in the code. (1) The drive into the garden asked Pedro for 30 in/s, but Pedro only turns that into a fixed motor power and never checks the speed; on the robot that was about half the speed, and with a tired battery or sticky wheels it crawled and gave up before the garden. It is now held at the real 30 in/s. (2) Every time the Pinpoint missed three reads in a row the auto braked to a dead stop, so a flaky Pinpoint cable made the robot stutter along its paths. Short gaps are now bridged and it only brakes after a quarter of a second. In the simulator the garden drive takes 2.6 s instead of 3.5, Pinpoint blips cause no stops instead of 12, and every other run (walls, frozen robot, dead flywheel, weak autos) ends the same as before.
