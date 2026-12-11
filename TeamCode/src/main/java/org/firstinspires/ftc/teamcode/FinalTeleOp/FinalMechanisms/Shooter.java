@@ -77,6 +77,8 @@ public class Shooter {
     /** While the "Shot here" line is being changed: the speed being tried. NaN otherwise. */
     private double tryingShotSpeed = Double.NaN;
     private double tableSpeedUsed = Double.NaN;
+    /** The distance tableSpeedUsed was last worked out for. */
+    private double tableDistanceUsed = Double.NaN;
     /**
      * How fast these wheels really go flat out, NaN until seen: the speed they level off at when
      * asked for more than they can do (not while feeding, which drags them down).
@@ -181,6 +183,14 @@ public class Shooter {
         }
         double fromTable = shotTable.speedFor(shotDistance);
         if (Double.isNaN(fromTable)) {
+            // The distance dropped out (a Pinpoint blip, or the camera lost the hive before the
+            // map was sure). Keep the speed for the last distance: falling back to the set speed
+            // here spun the wheels to full power mid-volley and sent the shots over.
+            if (!shotTable.isEmpty() && Double.isFinite(tableSpeedUsed)) {
+                spinSpeed = tableSpeedUsed;
+                spinReason = String.format(" for %.0f in (holding it: no distance to the hive right now)", tableDistanceUsed);
+                return;
+            }
             tableSpeedUsed = Double.NaN;
             spinSpeed = settings.speed;
             spinReason = shotTable.isEmpty() ? " (set speed: no shots saved yet, BACK > Shot here)"
@@ -193,6 +203,7 @@ public class Shooter {
         if (Double.isNaN(tableSpeedUsed) || Math.abs(fromTable - tableSpeedUsed) >= TABLE_SPEED_STEP) {
             tableSpeedUsed = Math.round(fromTable);
         }
+        tableDistanceUsed = shotDistance;
         spinSpeed = tableSpeedUsed;
         String beyond = shotTable.inchesOutsideSavedShots(shotDistance) > 24
                 ? (shotDistance < shotTable.closestShotInches() ? ", closer than any saved shot" : ", further than any saved shot") : "";

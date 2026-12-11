@@ -170,6 +170,8 @@ public final class FlywheelControl {
     private static final double WRITE_THRESHOLD = 0.005;
     /** Re-send the power this often even if unchanged, so a hub that restarted gets it again. */
     private static final long RESEND_NANOS = 250_000_000L;
+    /** Stopped wheels get their 0 again this often: in case the stop itself was lost. */
+    private static final long STOPPED_RESEND_NANOS = 1_000_000_000L;
     private static final long IDLE_READ_NANOS = 200_000_000L;
 
     private final DcMotorEx right;
@@ -336,7 +338,13 @@ public final class FlywheelControl {
         boolean changed = Math.abs(rightPower - sentRight) >= WRITE_THRESHOLD
                 || Math.abs(leftPower - sentLeft) >= WRITE_THRESHOLD
                 || (power == 0 && (sentRight != 0 || sentLeft != 0));
-        write(rightPower, leftPower, changed || now - lastWriteNanos >= RESEND_NANOS);
+        // Stopped wheels get their 0 again only once a second, not every RESEND_NANOS. Each
+        // re-send is three hub messages (the SDK checks the mode and the enable first), and a
+        // hub that restarted leaves its motors off anyway, which for these coasting wheels is
+        // the same as 0. It is still re-sent at all because the SDK drops a failed write
+        // without telling anyone, and a lost stop would leave a wheel spinning.
+        long resendEvery = power != 0 ? RESEND_NANOS : STOPPED_RESEND_NANOS;
+        write(rightPower, leftPower, changed || now - lastWriteNanos >= resendEvery);
 
         trackReadiness(measured, now);
     }
@@ -407,6 +415,10 @@ public final class FlywheelControl {
         if (isFlatOut()) {
             // Everything the motors have: up to full over half a second, then full, always.
             integral = 0;
+            // Full power is when the wheels pull the most, so the drive and intake must go
+            // easy while they get going, the same as below full power. Only for the first
+            // moments: these wheels drag too much to ever look "up to speed" by their current.
+            if (System.nanoTime() - spinStartNanos < SOFT_START_NANOS) battery.noteFlywheelSpinUp();
             double step = FLAT_OUT_RISE_PER_SECOND * dt;
             return power + Math.max(-step, Math.min(step, direction - power));
         }
@@ -547,7 +559,9 @@ public final class FlywheelControl {
         // against a flat-out target of 3000 that nothing reaches: on the real robot the wheels
         // top out near 1100 at full power, and READY never came up at all.
         double halfWay = 0.5 * Math.min(target, MAX_TICKS_PER_SECOND);
-        if (isFlatOut()) halfWay = 4 * DEAD_ENCODER_BELOW;
+        // Same for a target just under flat out (2400, say) that these wheels can't get half
+        // way to: the motors are already on full power, so steady is as good as it gets.
+        if (isFlatOut() || Math.abs(power) >= 0.999) halfWay = 4 * DEAD_ENCODER_BELOW;
         return target > 0 && measured >= halfWay && measured <= target + READY_TOLERANCE
                 && now - levelSinceNanos >= LEVEL_MS * 1e6;
     }

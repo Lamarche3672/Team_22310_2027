@@ -9,7 +9,9 @@ import static com.pedropathing.ivy.groups.Groups.sequential;
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.ivy.Command;
+import com.pedropathing.ivy.CommandBuilder;
 import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.ivy.behaviors.EndCondition;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -23,6 +25,7 @@ import org.firstinspires.ftc.teamcode.Shared.AutoHandoff;
 import org.firstinspires.ftc.teamcode.Shared.Battery;
 import org.firstinspires.ftc.teamcode.Shared.HiveAim;
 import org.firstinspires.ftc.teamcode.Shared.HubReset;
+import org.firstinspires.ftc.teamcode.FinalAuto.pedro.PedroTuning.PinpointGuard;
 
 
 /**
@@ -34,6 +37,8 @@ import org.firstinspires.ftc.teamcode.Shared.HubReset;
  *     off wherever it is and the robot drives to the parking spot
  *   - intake and flywheels are off at the end, on STOP, and if anything crashes
  *   - a missing intake, flywheel or camera does not stop the auto. It still drives and parks.
+ *   - losing the Pinpoint stops the driving, not the auto: it still shoots what it can from
+ *     where it is (the preloads at least).
  *
  * Blue autos are the red ones turned half a turn about the middle of the field, so each
  * route is written once, in red coordinates.
@@ -51,6 +56,15 @@ public abstract class AutoBase extends LinearOpMode {
     // then has until STOP_DRIVING_AT_MS, which is 4 s: the longest park we have takes about 3.
     protected static final double PARK_DEADLINE_MS = 25000;
     private static final double PARK_ALREADY_THERE_INCHES = 1;
+    /** A park drive that gives up further than this from the spot is tried again. */
+    private static final double PARK_CLOSE_ENOUGH_INCHES = 3;
+    /** No new try at parking after this; a try that is still going stops at STOP_DRIVING_AT_MS. */
+    private static final double LAST_PARK_TRY_MS = 28500;
+    // A robot that is properly stuck would otherwise shove at full stall current try after try
+    // until the end, which is how a hub browns out. Three goes, with a breath in between for
+    // whatever was in the way to move, covers a robot crossing the line.
+    private static final int PARK_TRIES = 3;
+    private static final double PARK_RETRY_PAUSE_MS = 300;
     private static final double FIELD_MIDDLE_INCHES = 72;
 
     protected final MecanumDriveAuto drive = new MecanumDriveAuto();
@@ -61,6 +75,8 @@ public abstract class AutoBase extends LinearOpMode {
     protected HiveAim aim;
     protected final ElapsedTime autoTimer = new ElapsedTime();
     protected String currentStep = "Waiting for start";
+    // Why the auto is running without the drive, for the top of the screen. Null while it drives.
+    private String noDriveNote;
 
     protected abstract String autoName();
 
@@ -89,21 +105,82 @@ public abstract class AutoBase extends LinearOpMode {
                 instant(this::stopMechanisms),
 
                 step("Park", sequential(
-                        park(),
+                        parkUntilThere(),
                         drive.waitUntilSettled(parkPose(), SETTLE_TIMEOUT_MS),
                         drive.stopCommand())),
                 instant(() -> currentStep = "Done"));
     }
 
+    /**
+     * Parks, and tries again if it did not get there. A park drive gives up when the robot is
+     * stuck for 0.6 s (a bump, another robot), and that used to end parking for good even with
+     * seconds left. Now while the robot is more than PARK_CLOSE_ENOUGH_INCHES off the spot,
+     * a new park drive starts from wherever it is, up to PARK_TRIES goes and LAST_PARK_TRY_MS.
+     * Each try has its own timeout and the whole thing is cut off at STOP_DRIVING_AT_MS, so it
+     * cannot hang.
+     */
+    private Command parkUntilThere() {
+        Command attempt = park();
+        boolean[] finished = new boolean[1];
+        boolean[] trying = new boolean[1];
+        int[] tries = new int[1];
+        long[] nextTryNanos = new long[1];
+        return new CommandBuilder()
+                .setStart(() -> {
+                    finished[0] = false;
+                    tries[0] = 1;
+                    trying[0] = true;
+                    attempt.start();
+                })
+                .setExecute(() -> {
+                    if (finished[0]) return;
+                    boolean cutOff = !drive.canDrive() || autoTimer.milliseconds() >= STOP_DRIVING_AT_MS;
+                    if (trying[0]) {
+                        boolean tryOver = attempt.done();
+                        if (!tryOver && !cutOff) {
+                            attempt.execute();
+                            return;
+                        }
+                        attempt.end(tryOver ? EndCondition.NATURALLY : EndCondition.INTERRUPTED);
+                        trying[0] = false;
+                        nextTryNanos[0] = System.nanoTime() + (long) (PARK_RETRY_PAUSE_MS * 1e6);
+                    }
+                    if (cutOff || !worthParkingAgain(tries[0])) {
+                        finished[0] = true;
+                    } else if (System.nanoTime() >= nextTryNanos[0]) {
+                        // park() is lazy, so starting it again plans a new path from here.
+                        tries[0]++;
+                        trying[0] = true;
+                        attempt.start();
+                    }
+                })
+                .setDone(() -> finished[0])
+                .setEnd(reason -> {
+                    if (trying[0]) attempt.end(reason);
+                    trying[0] = false;
+                    finished[0] = true;
+                });
+    }
+
+    private boolean worthParkingAgain(int triesSoFar) {
+        return triesSoFar < PARK_TRIES
+                && drive.canDrive()
+                && autoTimer.milliseconds() < LAST_PARK_TRY_MS
+                && drive.pose().distance(parkPose()) > PARK_CLOSE_ENOUGH_INCHES;
+    }
+
     private Command park() {
         // lazy: the path is built when parking starts, from wherever the robot is by then.
         return lazy(() -> {
+            // Pinpoint lost: there is no telling where the robot is, so it stays put.
+            if (!drive.canDrive()) return null;
             Pose here = drive.pose();
             Pose spot = parkPose();
             if (here.distance(spot) <= PARK_ALREADY_THERE_INCHES) return null;
             // The park drive may use whatever is left of the auto (up to a second before the
             // buzzer), not just PARK_TIMEOUT_MS. From the start side the park spot is a long
             // way off, and a routine that finished early should not give up on parking early.
+            // parkUntilThere() stops it at STOP_DRIVING_AT_MS whatever this says.
             double untilTheEnd = STOP_DRIVING_AT_MS - autoTimer.milliseconds();
             return drive.follow(Paths.line(here, spot).linear(here, spot), Math.max(PARK_TIMEOUT_MS, untilTheEnd));
         });
@@ -161,6 +238,25 @@ public abstract class AutoBase extends LinearOpMode {
         return missing;
     }
 
+    /** Sets the drive up at the start pose. Returns null if it is ready, or what is wrong. */
+    private String setUpDrive(Pose start) {
+        // START must not sit behind a try that waits for the Pinpoint (see PinpointGuard).
+        PinpointGuard.stopWaitingWhen(this::isStarted);
+        try {
+            drive.init(hardwareMap, start);
+            return null;
+        } catch (RuntimeException notReady) {
+            return messageOf(notReady);
+        } finally {
+            PinpointGuard.stopWaitingWhen(null);
+        }
+    }
+
+    // Some exceptions have no message, and a null here would read as "no problem".
+    private static String messageOf(RuntimeException error) {
+        return error.getMessage() != null ? error.getMessage() : error.toString();
+    }
+
     @Override
     public void runOpMode() {
         Scheduler.reset();
@@ -173,30 +269,32 @@ public abstract class AutoBase extends LinearOpMode {
             telemetry.update();
 
             String missing = initMechanisms(hardwareMap);
-            drive.init(hardwareMap, startPose());
 
             Pose start = startPose();
-            String problem = null;
+            // A Pinpoint that is not READY in time is shown and tried again below, the same
+            // as one that drops out later. Before, it crashed the OpMode right here.
+            String problem = setUpDrive(start);
             String recovered = null;
             while (opModeInInit()) {
                 // The robot can sit in INIT for minutes. If the Pinpoint glitches in that
                 // time, set it up again instead of letting the whole auto die before START.
-                try {
-                    drive.update();
-                } catch (IllegalStateException fault) {
+                if (problem == null) {
                     try {
-                        drive.init(hardwareMap, start);
-                        problem = null;
+                        drive.update();
+                    } catch (IllegalStateException glitch) {
+                        problem = setUpDrive(start);
                         // Keep what happened on the screen: it is ready again, but somebody
                         // should still look at that cable before the match.
-                        recovered = fault.getMessage();
-                    } catch (RuntimeException stillBad) {
-                        problem = stillBad.getMessage();
+                        if (problem == null) recovered = messageOf(glitch);
                     }
                 }
-                if (aim != null) aim.update(drive.pose().heading(), true);
+                // Not set up: there is no pose to read, and the camera must not trust one.
+                boolean driveOk = problem == null;
+                if (aim != null) aim.update(driveOk ? drive.pose().heading() : 0, driveOk);
 
-                telemetry.addLine(problem == null ? "READY - " + autoName() : "NOT READY: " + problem);
+                // Each try sets the gyro up again, which needs the robot still.
+                telemetry.addLine(driveOk ? "READY - " + autoName()
+                        : "NOT READY (trying again, keep the robot STILL): " + problem);
                 if (recovered != null) telemetry.addLine("Set up again after a fault: " + recovered);
                 if (!missing.isEmpty()) telemetry.addLine(missing);
                 telemetry.addLine("Load 4 pollen. Robot on the start position.");
@@ -206,6 +304,14 @@ public abstract class AutoBase extends LinearOpMode {
                 if (aim != null) telemetry.addData("Camera", aim.view());
                 telemetry.addData("Shooter", flywheel.describeSettings());
                 telemetry.update();
+
+                if (problem != null) {
+                    // Still not set up. Try again now that the problem is on the screen
+                    // (a try can take up to 5 s).
+                    String fault = problem;
+                    problem = setUpDrive(start);
+                    if (problem == null) recovered = fault;
+                }
                 sleep(50);
             }
             if (!opModeIsActive()) return;
@@ -214,17 +320,38 @@ public abstract class AutoBase extends LinearOpMode {
             // starting position from this moment.
             HiveAim.matchStart();
             autoTimer.reset();
+            if (problem != null) {
+                // Started with no working Pinpoint. Run the auto without the drive, the same
+                // as losing the Pinpoint at 0 s: the drive commands end at once and the
+                // preloads still fire.
+                drive.stopForGood();
+                noDriveNote = "NO PINPOINT at START: not driving, still shooting\n" + problem;
+            }
             schedule(autoRoutine());
 
             while (opModeIsActive()) {
                 // Order matters: read the sensors, let the mechanisms react, then let the
                 // routine decide what happens next.
-                drive.update();
-                if (aim != null) aim.update(drive.pose().heading(), true);
+                if (drive.canDrive()) {
+                    try {
+                        drive.update();
+                    } catch (IllegalStateException pinpointGone) {
+                        // A whole second without the Pinpoint (see PinpointGuard). There is
+                        // no telling where the robot is now, so stop driving for the rest of
+                        // the auto instead of driving blind. Everything else keeps going:
+                        // shooting from where it is does not need odometry.
+                        drive.stopForGood();
+                        noDriveNote = String.format("PINPOINT LOST at %.1f s: stopped driving, still shooting",
+                                autoTimer.seconds()) + "\n" + messageOf(pinpointGone);
+                    }
+                }
+                boolean driving = drive.canDrive();
+                if (aim != null) aim.update(driving ? drive.pose().heading() : 0, driving);
                 flywheel.update();
                 intake.update();
                 Scheduler.execute();
 
+                if (noDriveNote != null) telemetry.addLine(noDriveNote);
                 String hubWarning = HubReset.warning();
                 if (hubWarning != null) telemetry.addLine(hubWarning);
                 if (!missing.isEmpty()) telemetry.addLine(missing);

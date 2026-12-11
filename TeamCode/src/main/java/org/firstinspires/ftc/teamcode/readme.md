@@ -114,7 +114,7 @@ If it is wrong on the robot:
 
 With no hood, the flywheel speed is the only thing that makes a shot longer or shorter, so one speed can't be right everywhere: full power that reaches from the far end sails over from close up. MAIN TURRET TELEOP works the speed out from how far the hive is. MAIN TELEOP and the autos still use the one set speed.
 
-How it works out the speed: a pollen thrown at a fixed angle needs a speed that grows like `d / sqrt(d - c)` with the distance `d` (it has to climb to the cell, and gravity takes more off a longer flight). Twice as far needs about 1.4 times the speed, not twice. What physics can't know is how wheel speed turns into pollen speed (grip, squash, wear), so that comes from real shots the drive team saves. At a saved distance it uses exactly the saved speed. Between two saved shots it goes from one speed to the other along the curve, never above or below both. If two shots go against the curve, it uses a straight line between them instead. Past the saved shots it follows the curve.
+How it works out the speed: a pollen thrown at a fixed angle needs a speed that grows like `d / sqrt(d - c)` with the distance `d` (it has to climb to the cell, and gravity takes more off a longer flight). Twice as far needs about 1.4 times the speed, not twice. What physics can't know is how wheel speed turns into pollen speed (grip, squash, wear), so that comes from real shots the drive team saves. At a saved distance it uses exactly the saved speed. Between two saved shots it goes from one speed to the other along the curve, never above or below both. If two shots go against the curve, or the curve turns between them (its low point is around 50 inches), it uses a straight line between them instead. Past the saved shots it follows the curve.
 
 **With nothing saved it uses the set speed (FULL POWER by default), the same as before.** So it has to be taught before it calculates anything:
 
@@ -162,7 +162,7 @@ The screen always says whether the flywheels are at FULL POWER or held at a lowe
 | Line | Default | One press | What it does |
 |---|---|---|---|
 | Speed | 3000 | 25 | How fast the wheels spin. 2800 or more means FULL POWER straight to both motors, with no speed control at all |
-| P | 0.70 | 0.05 | How hard it pushes back when the speed is off. Wheels hunting up and down: lower it |
+| P | 0.70 | 0.07 | How hard it pushes back when the speed is off. Wheels hunting up and down: lower it |
 | I | 1.00 | 0.05 | Slowly removes a steady error. Speed sits a little under the target: raise it |
 | F | 1.00 | 0.01 | The base power for a speed. Speed sits well under the target everywhere: raise it |
 | Feed on (ms) | 250 | 25 | Only used when Feed off is above 0: how long the belt runs to hand over one pollen |
@@ -239,10 +239,11 @@ If it is wrong on the real robot, it is one number at the top of `Shared/HiveAim
 - Each volley: the wheels spin for 2.5 s, then the index feeds one pollen at a time: belt on 0.5 s, then a wait until the wheels are back at speed (0.3 to 0.8 s), eight times, so the belt runs 4 s in all.
 - Garden run: both legs bow out into the field (about 15 inches from the bottom wall) for the part where the robot turns, because turning right beside the wall puts a corner into it. The garden point itself has not moved. The three bend points are next to it in `RedAllianceStrong.java`.
 - Garden speed: the drive into the garden is held at `GARDEN_SPEED_INCHES_PER_SECOND` (30 in/s) by measuring the real speed and adding power when the robot is slower. Pedro on its own only sends a fixed power for a speed, which on the real robot crawled at about half of it and sometimes gave up before the garden. If the intake now pushes pollen along instead of picking them up, lower that number (24 is the lowest it goes).
-- Pinpoint in auto: a missed read is bridged by carrying the position on at the speed the robot was going, so the robot no longer stops dead for every blip. Only after a quarter of a second with no reading does it brake, and after a second it gives up. The screen shows "Pinpoint: N reads missed, stopped M times": anything there is the same cable problem as in teleop (see "When the Pinpoint drops out").
-- Park: Kim's spot, x 11.7, y 93.6, heading 0.
+- Pinpoint in auto: a missed read is bridged by carrying the position on at the speed the robot was going, so the robot no longer stops dead for every blip. Only after a quarter of a second with no reading does it brake. After a whole second it stops driving for the rest of the auto but carries on: it still shoots what it can from where it is (a volley it is already in place for, or the preloads), the park is skipped, and the screen shows "PINPOINT LOST at N s". The screen shows "Pinpoint: N reads missed, stopped M times": anything there is the same cable problem as in teleop (see "When the Pinpoint drops out").
+- Park: Kim's spot, x 11.7, y 93.6, heading 0. If the park drive is stopped more than 3 inches short (a bump, another robot), it starts again from where the robot is: up to three goes, until 28.5 s.
 - Every auto stops scoring at 25 s no matter what and parks, using whatever time is left up to 29 s. It selects MAIN TELEOP afterwards.
 - A missing intake, flywheel or camera does not stop the auto. It still drives and parks.
+- A Pinpoint that is not READY at INIT shows NOT READY and is tried again until it works; keep the robot still while it does. START without it runs the auto without driving: it still shoots the preloads. START never waits for a try in progress, so the auto's clock stays in step with the match.
 - Blue is red turned half a turn. Change red and blue changes too. Blue has never been on a field.
 - Flower pickup is written but switched off.
 
@@ -337,9 +338,11 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | ... Pinpoint sending garbled readings | A loose plug or a damaged cable |
 | ... Pinpoint gyro fault | Restart the OpMode with the robot still. If it comes back, the Pinpoint itself is faulty |
 | Pinpoint restarted - face forward, tap START | Pinpoint cable blipped. Point the robot away from you and tap START |
+| PINPOINT LOST at N s (auto) | No Pinpoint reading for a whole second. The auto stopped driving and skips the park, but still shoots from where it is. Check the cable (see "When the Pinpoint drops out") |
+| NO PINPOINT at START (auto) | START was pressed while INIT said NOT READY (or while it was still trying the Pinpoint again). No driving; the preloads still fire |
 | Pinpoint: N reads missed, stopped M times (auto) | The Pinpoint missed reads during the auto. It bridges short gaps and brakes for longer ones. Same cable problem as below |
 | PINPOINT DROPPED OUT N times | How often the Pinpoint stopped answering this match, even for a blip too short to feel. It should be zero. See "When the Pinpoint drops out" |
-| Index is waiting: flywheels still turning backwards | Only just after an outtake. It goes as soon as the wheels have slowed |
+| Index is waiting: flywheels still turning backwards | Only just after an outtake, while LEFT BUMPER is held. It goes as soon as the wheels have slowed |
 | A FLYWHEEL READS 0 | Flywheel encoder cable or a jam |
 | Drive power limit under 100% | Battery low; power eased off so the robot doesn't brown out |
 | HUBS DIFFER | The two hubs see different voltages: check the XT30 cable between them |
@@ -412,6 +415,18 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 **Dec 10**
 - The strong autos went slow and wandered off the path. Two causes in the code. (1) The drive into the garden asked Pedro for 30 in/s, but Pedro only turns that into a fixed motor power and never checks the speed; on the robot that was about half the speed, and with a tired battery or sticky wheels it crawled and gave up before the garden. It is now held at the real 30 in/s. (2) Every time the Pinpoint missed three reads in a row the auto braked to a dead stop, so a flaky Pinpoint cable made the robot stutter along its paths. Short gaps are now bridged and it only brakes after a quarter of a second. In the simulator the garden drive takes 2.6 s instead of 3.5, Pinpoint blips cause no stops instead of 12, and every other run (walls, frozen robot, dead flywheel, weak autos) ends the same as before.
 - The auto screen shows how many Pinpoint reads were missed.
+- Autos: losing the Pinpoint, or not having it at INIT, no longer ends the auto: it stops driving and still shoots. A blocked park tries again. The Strong Test auto no longer waits 20 s for tags when there is no Limelight, and the line tests brake on Pinpoint dropouts like the autos.
+- Bug hunt through the teleop and shared code. Fixed:
+  - MAIN TURRET TELEOP: a Pinpoint blip (or the camera losing its two-tag distance) threw the flywheels to the set speed, full power, mid-volley. It now keeps the speed for the last distance and says "holding it" on screen.
+  - Shot speed by distance: with saved shots either side of about 50 inches, the speed between them could drop far below both (to the minimum, at worst). It now always stays between them.
+  - Full-power flywheels tell the battery guard again while they spin up, so the drive and intake go easy for those moments. That got lost when full power stopped going through the current cap.
+  - READY comes up for a Speed just under 2800 that the wheels can't get half way to (2400, say): the motors are already on full power, so steady is as fast as they go.
+  - The camera's distance needs two tags in view. With only one tag in view it kept an old distance from further away, and the shot speed used it.
+  - MAIN TURRET TELEOP: letting go of LEFT BUMPER while still holding RIGHT TRIGGER snapped the gate shut on the pollen in it. Now the belt waits for the gate's one second, the same as letting go of everything. The autos get the same at the start of the garden intake.
+  - MAIN TURRET TELEOP: a second Pinpoint restart before START is handled too (pod settings sent again, hive found again). A missing gate servo shows "GATE OFF" and RIGHT TRIGGER then only runs the roller.
+  - MAIN TELEOP: "Index is waiting" only shows while the flywheels really are turning backwards, not in every Feed off pause.
+  - One P press is 0.07 (changed on Dec 3); the table above said 0.05.
+- Less hub traffic per loop: stopped flywheels get their 0 again once a second instead of four times (each one is three hub messages), and the drive reads one wheel's current every quarter second instead of every tenth (it only goes on the screen).
 - Startup sound: the first time any OpMode is INITed after the robot is turned on or new code is uploaded, the Driver Hub plays a metal pipe clang at full volume. The Control Hub has no speaker, so it always comes out of the Driver Hub, and the Driver Hub's own volume has the last word: turn it all the way up, the robot can't do that for you. To change it, replace `TeamCode/src/main/res/raw/pipe_clang.wav` with any short .wav of the same name. The clang is the "Metal pipe clang" from myinstants.com. To turn it off, delete `Shared/StartupSound.java`.
 
 **Dec 4**

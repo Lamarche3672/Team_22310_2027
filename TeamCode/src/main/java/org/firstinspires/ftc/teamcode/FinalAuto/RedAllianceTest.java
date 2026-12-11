@@ -63,10 +63,10 @@ public class RedAllianceTest extends AutoBase {
                     tagWindow.reset();
                 }),
                 waitUntil(() -> {
-                    if (tagReady) {
-                        tag.update();
-                        matchingTagSeen = hasShootingTag();
-                    }
+                    // No Limelight: no tag can ever show up, so don't sit out the whole window.
+                    if (!tagReady) return true;
+                    tag.update();
+                    matchingTagSeen = hasShootingTag();
                     return matchingTagSeen || tagWindow.milliseconds() >= TAG_WINDOW_MS;
                 }).raceWith(waitMs(TAG_WINDOW_MS)));
     }

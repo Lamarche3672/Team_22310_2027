@@ -85,6 +85,8 @@ public class MecanumDriveAuto {
     private SpeedKeeper speedKeeper;
     // The Pinpoint reads NOT_READY while it calibrates at INIT; those are not missed reads.
     private long missedAtSetup;
+    // Set by stopForGood(): the Pinpoint is gone, so nothing in here drives again.
+    private boolean stoppedForGood;
 
     public void init(HardwareMap hardwareMap, Pose startPose) {
         follower = Constants.create(hardwareMap);
@@ -97,12 +99,30 @@ public class MecanumDriveAuto {
         follower.update();
         blind = false;
         blindStops = 0;
+        stoppedForGood = false;
         missedAtSetup = follower.localizer instanceof PinpointGuard
                 ? ((PinpointGuard) follower.localizer).skippedReads() : 0;
     }
 
+    /**
+     * For when the Pinpoint is gone for the rest of the OpMode. Brakes, and from then on
+     * update() does nothing and every drive command ends straight away, instead of sitting
+     * out its timeout on a position that has stopped changing. The rest of the auto (the
+     * volleys) carries on without the drive.
+     */
+    public void stopForGood() {
+        stop();
+        stoppedForGood = true;
+    }
+
+    /** False after stopForGood(), or if init() never got as far as a working Pinpoint. */
+    public boolean canDrive() {
+        return follower != null && !stoppedForGood;
+    }
+
     /** Call every loop: reads the Pinpoint and drives the motors. */
     public void update() {
+        if (!canDrive()) return;
         try {
             step();
         } catch (TargetPositionNotSetException hubReset) {
@@ -113,7 +133,8 @@ public class MecanumDriveAuto {
     private void step() {
         // While the Pinpoint is not answering, the position is only a guess, and Pedro would
         // keep driving on it. After BLIND_SECONDS brake instead, and keep reading; if it does
-        // not come back within a second PinpointGuard throws and the auto ends.
+        // not come back within a second PinpointGuard throws, and AutoBase stops driving for
+        // good (see stopForGood()) but keeps shooting.
         Localizer localizer = follower.localizer;
         if (localizer instanceof PinpointGuard && ((PinpointGuard) localizer).blindSeconds() >= BLIND_SECONDS) {
             if (!blind) blindStops++;
@@ -185,6 +206,7 @@ public class MecanumDriveAuto {
         long[] lastMovedNanos = new long[1];
         return new CommandBuilder()
                 .setStart(() -> {
+                    if (!canDrive()) return;
                     if (keeper != null) keeper.beforeFollow();
                     follower.follow(path);
                     startedNanos[0] = System.nanoTime();
@@ -192,9 +214,10 @@ public class MecanumDriveAuto {
                     if (keeper != null) keeper.start();
                 })
                 .setExecute(() -> {
-                    if (keeper != null) keeper.update();
+                    if (keeper != null && canDrive()) keeper.update();
                 })
                 .setDone(() -> {
+                    if (!canDrive()) return true;
                     long now = System.nanoTime();
                     if (isMoving()) lastMovedNanos[0] = now;
                     return follower.atParametricEnd()
@@ -204,7 +227,7 @@ public class MecanumDriveAuto {
                 .setEnd(reason -> {
                     // Gave up part way: hold where we are, so the motors stop pushing at
                     // whatever is in the way.
-                    if (follower.following() && !follower.atParametricEnd()) {
+                    if (canDrive() && follower.following() && !follower.atParametricEnd()) {
                         follower.hold(follower.pose());
                     }
                     if (keeper != null) keeper.end();
@@ -282,7 +305,8 @@ public class MecanumDriveAuto {
     }
 
     public Command waitUntilSettled(Pose target, double timeoutMs) {
-        return waitUntil(() -> isSettledAt(target)).raceWith(waitMs(timeoutMs));
+        // Once the drive is stopped for good there is nothing left to settle.
+        return waitUntil(() -> !canDrive() || isSettledAt(target)).raceWith(waitMs(timeoutMs));
     }
 
     public Command stopCommand() {
@@ -291,7 +315,9 @@ public class MecanumDriveAuto {
 
     /** Actively hold the current spot (so a bump while shooting is pushed back against). */
     public Command holdCommand() {
-        return instant(() -> follower.hold(follower.pose()));
+        return instant(() -> {
+            if (canDrive()) follower.hold(follower.pose());
+        });
     }
 
     /**
@@ -307,12 +333,16 @@ public class MecanumDriveAuto {
         return new CommandBuilder()
                 .setStart(() -> {
                     startedNanos[0] = System.nanoTime();
-                    spot[0] = follower.pose();
                     target[0] = Double.NaN;
+                    if (!canDrive()) {
+                        aimNote = "drive stopped, shot without turning";
+                        return;
+                    }
+                    spot[0] = follower.pose();
                     aimNote = "looking for the hive";
                 })
                 .setExecute(() -> {
-                    if (!aim.hasAim()) return;
+                    if (!canDrive() || !aim.hasAim()) return;
                     double wanted = aim.aimHeading();
                     double correction = Angle.normalizeSigned(wanted - spot[0].heading());
                     if (Math.abs(correction) > Math.toRadians(MAX_AIM_CORRECTION_DEGREES)) {
@@ -328,6 +358,7 @@ public class MecanumDriveAuto {
                     }
                 })
                 .setDone(() -> {
+                    if (!canDrive()) return true;
                     double elapsedMs = (System.nanoTime() - startedNanos[0]) / 1e6;
                     if (elapsedMs >= timeoutMs) return true;
                     if (Double.isNaN(target[0])) {
@@ -342,23 +373,29 @@ public class MecanumDriveAuto {
     }
 
     // ------------------------------------------------------------------ questions
+    // After stopForGood() these still answer from the last pose the Pinpoint gave: the robot
+    // braked right there and has not been driven since. With no Pinpoint at all from the
+    // start, nothing is known, so the answer is always no.
 
     public boolean isMoving() {
+        if (follower == null) return false;
         Velocity velocity = follower.velocity();
         return Math.hypot(velocity.vx, velocity.vy) > STALLED_SPEED_INCHES_PER_SECOND
                 || Math.abs(velocity.omega) > Math.toRadians(STALLED_TURN_DEGREES_PER_SECOND);
     }
 
     public boolean isNear(Pose target, double inches) {
-        return follower.pose().distance(target) <= inches;
+        return follower != null && follower.pose().distance(target) <= inches;
     }
 
     public boolean isFacing(Pose target, double degrees) {
-        return Math.abs(Angle.normalizeSigned(target.heading() - follower.pose().heading()))
+        return follower != null
+                && Math.abs(Angle.normalizeSigned(target.heading() - follower.pose().heading()))
                 <= Math.toRadians(degrees);
     }
 
     public boolean isSettledAt(Pose target) {
+        if (follower == null) return false;
         Pose pose = follower.pose();
         Velocity velocity = follower.velocity();
         return pose.distance(target) <= SETTLED_DISTANCE_INCHES
@@ -368,6 +405,8 @@ public class MecanumDriveAuto {
     }
 
     public void addTelemetry(Telemetry telemetry) {
+        // Not set up yet (the Pinpoint was not ready at INIT): AutoBase says why.
+        if (follower == null) return;
         Pose pose = follower.pose();
         telemetry.addData("x / y (in)", "%.1f / %.1f", pose.x(), pose.y());
         telemetry.addData("heading (deg)", "%.1f", Math.toDegrees(pose.heading()));
