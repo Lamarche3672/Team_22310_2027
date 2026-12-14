@@ -11,10 +11,6 @@ import org.firstinspires.ftc.teamcode.Shared.ShooterSettings;
 import org.firstinspires.ftc.teamcode.Shared.ShotTable;
 
 public class ShooterNectar {
-    /**
-     * LEFT TRIGGER runs the wheels backwards to clear a jam. Slower than shooting on purpose:
-     * it only has to push a pollen back out, not throw it across the robot.
-     */
     public static final double REVERSE_VELOCITY = 2000;
 
     // How much one press of the D-PAD changes each number.
@@ -38,7 +34,6 @@ public class ShooterNectar {
     private static final double TRIGGER_PRESSED = 0.1;
 
     private static final String[] LINE_NAMES = {"Speed", "P", "I", "F", "Feed on (ms)", "Feed off (ms)", "Shot here"};
-    /** The last line only exists with a shot table (MAIN TURRET TELEOP). */
     private static final int SHOT_LINE = 6;
     /** A distance-based speed only moves once it is this far off, so it doesn't twitch every loop. */
     private static final double TABLE_SPEED_STEP = 10;
@@ -52,10 +47,6 @@ public class ShooterNectar {
     /** While the "Shot here" line is being changed: the speed being tried. NaN otherwise. */
     private double tryingShotSpeed = Double.NaN;
     private double tableSpeedUsed = Double.NaN;
-    /**
-     * How fast these wheels really go flat out, NaN until seen: the speed they level off at when
-     * asked for more than they can do (not while feeding, which drags them down).
-     */
     private double wheelTop = Double.NaN;
     private boolean wasLevelledShort;
     /** Which line X started being held on: moving to another line restarts the hold. */
@@ -84,11 +75,8 @@ public class ShooterNectar {
     private long noteNanos;
 
     private boolean coasting;
-    /** +1 or -1: the direction the wheels were last driven in. 0 = not driven yet. */
     private double lastDriveSign;
     private boolean wasReady;
-    // How far the wheels fell during the last feed, so the drivers can see whether the set
-    // speed is one the wheels can actually keep while pollen go through.
     private long feedingSinceNanos;
     private double lowestThisFeed = Double.NaN;
     private double lowestLastFeed = Double.NaN;
@@ -116,20 +104,9 @@ public class ShooterNectar {
         if (shotTable != null) text += "\nShot speed by distance: " + shotTable.describe();
         return text;
     }
-
-    /**
-     * MAIN TURRET TELEOP: spin to the speed for the distance to the hive (see ShotTable) instead
-     * of the one set speed, and add the "Shot here" line to the BACK menu to save shots.
-     */
     public void useShotTable(ShotTable table) {
         shotTable = table;
     }
-
-    /**
-     * How far the hive is right now, inches (NaN = don't know). measured = the distance comes
-     * from the camera or from views from different places, not from the starting guess: only
-     * then can a shot be saved against it. Call every loop before loop().
-     */
     public void setShotDistance(double inches, boolean measured) {
         shotDistance = inches;
         shotDistanceMeasured = measured && Double.isFinite(inches);
@@ -138,11 +115,6 @@ public class ShooterNectar {
     private int lineCount() {
         return shotTable != null ? LINE_NAMES.length : SHOT_LINE;
     }
-
-    /**
-     * What RIGHT BUMPER spins to: the speed being tried on "Shot here", else the shot table's
-     * speed for this distance, else the set speed.
-     */
     private void chooseSpinSpeed() {
         if (shotTable == null) {
             spinSpeed = settings.speed;
@@ -162,9 +134,6 @@ public class ShooterNectar {
                     : " (set speed: no distance to the hive yet)";
             return;
         }
-        // Only moved once it is TABLE_SPEED_STEP off, so a distance that wobbles by an inch
-        // doesn't change the target every loop. Not rounded to the step: standing on a saved
-        // spot, the wheels should get exactly the saved speed.
         if (Double.isNaN(tableSpeedUsed) || Math.abs(fromTable - tableSpeedUsed) >= TABLE_SPEED_STEP) {
             tableSpeedUsed = Math.round(fromTable);
         }
@@ -179,16 +148,6 @@ public class ShooterNectar {
         flywheels.setGains(settings.p, settings.f, settings.i);
         pulser.setTimes(settings.feedOnMs, settings.feedOffMs);
     }
-
-    /**
-     * 1 = the index should run right now, 0 = not. Hold LEFT BUMPER and the belt runs; let go
-     * and it stops. (With "Feed off" above 0 on the menu it goes on / off / on instead, one
-     * pollen at a time, see FeedPulser.) It never waits for the flywheels: the gamepad buzzes
-     * and the screen says READY when the wheels are up, and that is the cue to press it.
-     *
-     * It is also 0 for the half second after an outtake while the wheels are still turning
-     * backwards: a pollen fed into that would be thrown back down the robot.
-     */
     public double feedScale() {
         return beltMayRun ? 1.0 : 0.0;
     }
@@ -204,17 +163,9 @@ public class ShooterNectar {
         chooseSpinSpeed();
 
         boolean feeding = gamepad1.left_bumper;
-        // LEFT TRIGGER (spit everything out) beats RIGHT BUMPER, the same as it does for the
-        // intake and the index.
         boolean wantReverse = gamepad1.left_trigger > TRIGGER_PRESSED;
         boolean wantSpin = gamepad1.right_bumper && !wantReverse;
         double wantedVelocity = wantSpin ? spinSpeed : wantReverse ? -REVERSE_VELOCITY : 0;
-
-        // Going straight from forwards to backwards (or back) would make the motors fight the
-        // spinning wheels: a big current spike for nothing. Let them coast down first.
-        // "Still going the other way" only counts if WE drove them the other way last. Going
-        // by the reading alone was a trap: an encoder that counts backwards looked like wheels
-        // spinning the wrong way, and the wheels were then never driven at all.
         double measured = flywheels.speed();
         coasting = wantedVelocity != 0 && lastDriveSign != 0 && Math.signum(wantedVelocity) != lastDriveSign
                 && Math.abs(measured) > COAST_BELOW;
@@ -226,7 +177,6 @@ public class ShooterNectar {
         } else {
             flywheels.setTarget(wantedVelocity);
         }
-        // Feeding for real: bumper held, wheels going forwards, and the index allowed to move.
         flywheels.setFeeding(feeding && wantSpin && !coasting);
         flywheels.update();
         beltMayRun = pulser.update(feeding && !coasting, flywheels, now);
@@ -235,7 +185,6 @@ public class ShooterNectar {
         boolean levelledShort = wantSpin && !coasting && !feeding && flywheels.hasSpeedReading()
                 && flywheels.isReady() && !flywheels.isAtSpeed();
         if (levelledShort) {
-            // The best of this stretch, but a fresh stretch starts over: the battery runs down.
             wheelTop = wasLevelledShort ? Math.max(wheelTop, flywheels.speed()) : flywheels.speed();
         }
         wasLevelledShort = levelledShort;
@@ -246,9 +195,6 @@ public class ShooterNectar {
             lastRumbleNanos = now;
         }
         wasReady = ready;
-
-        // A wheel that reads zero while we have been driving it for a second means a loose
-        // encoder cable or a jam. Worth a line on the screen: the shot will be off.
         if (wantSpin && !coasting && flywheels.power() > 0.2) {
             if (drivenSinceNanos == 0) drivenSinceNanos = now;
         } else {
@@ -263,10 +209,6 @@ public class ShooterNectar {
         String encoderNote = flywheels.encoderNote();
         if (encoderNote != null) telemetry.addLine(encoderNote);
         else if (noReading) telemetry.addLine("A FLYWHEEL READS 0: check its encoder cable or a jam");
-
-        // Say plainly which mode the wheels are in, and what they are really doing next to
-        // what was asked: "held at 850, now 846" is working; "held at 850, now 700" means
-        // the wheels cannot reach it (battery, friction) and the number should come down.
         boolean fullPower = spinSpeed >= FlywheelControl.MAX_TICKS_PER_SECOND;
         telemetry.addLine(fullPower ? String.format("FLYWHEELS: FULL POWER, no speed control (Speed %.0f)%s", spinSpeed, spinReason)
                 : String.format("FLYWHEELS: held at %.0f%s%s", spinSpeed, spinReason,
@@ -281,7 +223,6 @@ public class ShooterNectar {
         }
 
         if (menuOpen) {
-            // The arrow marks the number the D-PAD is changing.
             telemetry.addLine("---- TUNING (BACK = done) ----");
             double[] values = {settings.speed, settings.p, settings.i, settings.f, settings.feedOnMs, settings.feedOffMs};
             for (int line = 0; line < SHOT_LINE; line++) {
@@ -300,7 +241,6 @@ public class ShooterNectar {
                 telemetry.addLine("Saved " + shotTable.describe() + ". Hold X on this line = forget them all.");
             } else {
                 if (selectedLine == 0 && shotTable != null && !shotTable.isEmpty()) {
-                    // Otherwise it looks broken: Speed goes up and the wheels don't follow.
                     telemetry.addLine("Speed is for the autos. Here it is only used while the hive's distance is unknown.");
                 }
                 telemetry.addLine(settings.feedOffMs <= 0 ? "Feed off 0 = the belt runs for as long as LEFT BUMPER is held."
@@ -311,23 +251,18 @@ public class ShooterNectar {
             telemetry.addLine("Shooter numbers: " + settings.describe());
             telemetry.addLine("BACK = change them (the D-PAD does nothing until then).");
         }
-        if (now - noteNanos < 3_000_000_000L && !note.isEmpty()) telemetry.addLine(note);
-
-        // The power is here so "slow" can be told apart: a low number with the speed on target
-        // is just a low set speed, a high number with a low speed is the wheels being held back.
+        if (now - noteNanos < 3_000_000_000L && !note.isEmpty()) {
+            telemetry.addLine(note);
+        }
         double apart = flywheels.wheelsApart();
         telemetry.addData("Flywheel right / left", "%.0f / %.0f  (%.0f apart, power %.0f%%)",
                 flywheels.rightVelocity(), flywheels.leftVelocity(), apart, flywheels.power() * 100);
     }
-
-    /** The tuning menu: BACK opens and closes it; open, left / right picks a number, up / down changes it, holding X resets them. */
     private void runMenu(Gamepad gamepad1, long now) {
         boolean back = gamepad1.back;
         if (back && !backWasDown) menuOpen = !menuOpen;
         backWasDown = back;
         if (!menuOpen) {
-            // Closed: the D-PAD and X are dead, so a thumb resting on them changes nothing.
-            // Anything changed just before closing still gets saved.
             heldDirection = 0;
             leftWasDown = false;
             rightWasDown = false;
@@ -351,14 +286,9 @@ public class ShooterNectar {
 
         int steps = stepFromDpad(gamepad1.dpad_up, gamepad1.dpad_down, now);
         if (steps != 0 && selectedLine == SHOT_LINE) {
-            // "Shot here": the wheels go to the speed being tried straight away, so the next
-            // pollen shows whether it is right. The shot table only learns it on letting go.
             double top = topTicksPerSecond();
             double from = tryingShotSpeed;
             if (Double.isNaN(from)) {
-                // Start from the speed the last shot really left at. At full power the target
-                // reads 2800 or more, but the wheels may top out far below that, and stepping
-                // down from 2800 would change nothing for dozens of presses.
                 from = spinSpeed >= FlywheelControl.MAX_TICKS_PER_SECOND ? top : spinSpeed;
             }
             if (!shotDistanceMeasured) {
@@ -384,22 +314,16 @@ public class ShooterNectar {
             applyGains();
             unsaved = true;
         }
-        // Save once the D-PAD is let go, not on every step: holding it would otherwise write
-        // the file ten times a second.
         if (unsaved && heldDirection == 0) {
             unsaved = false;
             say(settings.save() ? "saved: " + settings.describe() : "COULD NOT SAVE - these numbers are lost on restart", now);
         }
         if (heldDirection == 0) saveTriedShot(now);
-
-        // START + X is not a pairing combo, but ignore it anyway so nothing odd happens while pairing.
         boolean x = gamepad1.x && !gamepad1.start;
         if (!x) {
             xDownSinceNanos = 0;
             resetDone = false;
         } else {
-            // Moving to another line while holding X starts the second over, so a hold meant
-            // for one line can't finish on the next.
             if (xDownSinceNanos == 0 || xLine != selectedLine) {
                 xDownSinceNanos = now;
                 xLine = selectedLine;
@@ -407,7 +331,6 @@ public class ShooterNectar {
             if (!resetDone && now - xDownSinceNanos >= RESET_HOLD_NANOS) {
                 resetDone = true;
                 if (selectedLine == SHOT_LINE) {
-                    // On the shot line X forgets the saved shots only, not the shooter numbers.
                     shotTable.clear();
                     tryingShotSpeed = Double.NaN;
                     tableSpeedUsed = Double.NaN;
@@ -421,8 +344,6 @@ public class ShooterNectar {
             }
         }
     }
-
-    /** The speed tried on "Shot here" becomes a saved shot at the distance the robot is at now. */
     private void saveTriedShot(long now) {
         if (Double.isNaN(tryingShotSpeed) || shotTable == null) return;
         double speed = tryingShotSpeed;
@@ -436,7 +357,6 @@ public class ShooterNectar {
             say(String.format("NOT SAVED: %.0f in is not a distance it can use", shotDistance), now);
             return;
         }
-        // Asked for more than the wheels can do, the shot went at what they did do.
         double top = topTicksPerSecond();
         String capped = "";
         if (Double.isFinite(top) && speed > top) {
@@ -446,19 +366,10 @@ public class ShooterNectar {
         String what = shotTable.add(shotDistance, speed) + capped;
         say(shotTable.save() ? what : what + " - but COULD NOT SAVE it, gone on restart", now);
     }
-
-    /** What the wheels really reach flat out, in whole D-PAD steps, or NaN if not seen yet. */
     private double topTicksPerSecond() {
         if (Double.isNaN(wheelTop) || wheelTop <= ShooterSettings.MIN_SPEED) return Double.NaN;
         return SPEED_STEP * Math.floor(Math.min(wheelTop, FlywheelControl.MAX_TICKS_PER_SECOND) / SPEED_STEP);
     }
-
-    /**
-     * Remembers the lowest average wheel speed during a feed (after the first moments, once a
-     * pollen has had time to arrive). If that is well under the set speed, the wheels cannot
-     * keep that speed with the index running, and the first pollen will fly further than the
-     * rest. The screen then says what speed they could keep.
-     */
     private void trackFeedDip(boolean feedingNow, long now) {
         if (!feedingNow) {
             if (feedingSinceNanos != 0 && !Double.isNaN(lowestThisFeed)) lowestLastFeed = lowestThisFeed;
@@ -471,8 +382,6 @@ public class ShooterNectar {
         double speed = flywheels.speed();
         if (Double.isNaN(lowestThisFeed) || speed < lowestThisFeed) lowestThisFeed = speed;
     }
-
-    /** +1, -1 or 0 for this loop: one step on a press, then repeating steps while it is held. */
     private int stepFromDpad(boolean up, boolean down, long now) {
         int direction = up == down ? 0 : (up ? 1 : -1);
         if (direction == 0) {
