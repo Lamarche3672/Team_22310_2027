@@ -159,6 +159,7 @@ public class HiveAim {
     private final double[] historyHeading = new double[HISTORY];
     private int historyCount;
     private int historyNext;
+    private long headingResetNanos;
 
     private boolean hasAim;
     private double aimHeading;
@@ -248,6 +249,15 @@ public class HiveAim {
     public void stop() {
         stopped = true;
         if (limelight != null) limelight.stop();
+    }
+
+    /** Discards bearings from before a gyro restart while retaining the camera's view. */
+    public void resetHeading(long now) {
+        historyCount = 0;
+        historyNext = 0;
+        headingResetNanos = now;
+        hasAim = false;
+        release();
     }
 
     /**
@@ -394,10 +404,10 @@ public class HiveAim {
         errorDegrees = TX_SIGN * txDegrees + AIM_OFFSET_DEGREES;
         lastSeenNanos = now;
 
-        if (headingOk && historyCount > 0) {
+        long taken = now - (long) (ageSeconds * 1e9);
+        if (headingOk && historyCount > 0 && (headingResetNanos == 0 || taken >= headingResetNanos)) {
             // Gyro heading is counter-clockwise positive, camera tx is positive to the right,
             // hence the minus.
-            long taken = now - (long) (ageSeconds * 1e9);
             double then = headingAt(taken);
             double fresh = AngleUnit.normalizeRadians(then - Math.toRadians(errorDegrees));
 
@@ -654,7 +664,8 @@ public class HiveAim {
         return pictureOfDownCell;
     }
 
-    boolean aimingAtDownCell() {
+    /** Whether the latest camera view shows only the cell believed to be down. */
+    public boolean aimingAtDownCell() {
         return aimingAtDownCell;
     }
 

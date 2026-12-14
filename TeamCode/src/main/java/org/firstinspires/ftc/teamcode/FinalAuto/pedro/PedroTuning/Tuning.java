@@ -9,9 +9,8 @@ import org.firstinspires.ftc.teamcode.FinalAuto.pedro.procedures.Tests;
 import org.firstinspires.ftc.teamcode.FinalAuto.pedro.procedures.PinpointTuner;
 
 /**
- * The list of tuners that shows up in the "Pedro Tuning" OpMode on the Driver Station.
- * Pedro finds every method marked @Tuner. Only the ones that fit our robot (mecanum, two
- * pods, goBILDA Pinpoint) are listed, so nobody runs a three-wheel or OTOS tuner by mistake.
+ * The Pedro web UI finds every method marked @Tuner. These cover the team's mecanum
+ * drivetrain and two goBILDA Pinpoint pods.
  *
  * Run them in this order: Mecanum Tuner, Pinpoint Tuner, Foresight Tuner, then Tests.
  */

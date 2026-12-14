@@ -35,7 +35,7 @@
 <rect x="800" y="44" width="138" height="104" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
 <circle cx="869" cy="44" r="15" fill="#0F172A"/><text x="869" y="49" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">6</text>
 <text x="869" y="84" font-size="15" font-weight="700" fill="#0F172A" text-anchor="middle">Run auto</text>
-<text x="869" y="104" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">Pedro Auto Test</text>
+<text x="869" y="104" font-size="12" font-weight="400" fill="#475569" text-anchor="middle">Match auto</text>
 <rect x="815.0" y="116" width="108" height="20" rx="10" fill="#DC2626"/><text x="869" y="130" font-size="11" font-weight="700" fill="#FFFFFF" text-anchor="middle">ROBOT DRIVES</text>
 <text x="479" y="180" font-size="13" font-weight="400" fill="#475569" text-anchor="middle">After steps 3 and 5: copy the tuner's code into Constants.java, then install the app again.</text>
 </svg>

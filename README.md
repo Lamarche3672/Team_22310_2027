@@ -1,4 +1,11 @@
-## NOTICE
+# Team 22310 robot code
+
+- [Driver guide](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md) for controls, turret setup, the four match autos, and the pre-match checklist.
+- [Pedro setup](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/FinalAuto/pedro/PedroTuning/README.md) for drivetrain and Pinpoint calibration.
+
+Team code lives in the `TeamCode` module. Start in `FinalTeleOp` for driving and controls, `FinalAuto` for match routes and Pedro setup, or `Shared` for hardware that both use.
+
+## FTC SDK
 
 This repository contains the public FTC SDK for the BIOBUZZ (2026-2027) competition season.
 
@@ -55,7 +62,7 @@ This project contains a large selection of Sample OpModes (robot code examples) 
 
 Samples Folder: &nbsp;&nbsp; [/FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples)
 
-The readme.md file located in the [/TeamCode/src/main/java/org/firstinspires/ftc/teamcode](TeamCode/src/main/java/org/firstinspires/ftc/teamcode) folder contains an explanation of the sample naming convention, and instructions on how to copy them to your own project space.
+The [FTC sample guide](FtcRobotController/src/main/java/org/firstinspires/ftc/robotcontroller/external/samples/readme.md) explains the sample names and how to copy one into a project.
 
 # Release Information
 

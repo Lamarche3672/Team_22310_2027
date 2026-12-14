@@ -504,7 +504,7 @@ public class MecanumDriveFinal {
                 longest < 1 ? String.format("%.0f ms", longest * 1000) : String.format("%.1f s", longest));
         if (restarts > 0) text += String.format(", restarted %d", restarts);
         if (lastDropoutCause != null) text += ", last: " + lastDropoutCause;
-        return text + "). Zero is normal: check its cable. TEST: Pinpoint check finds which plug.";
+        return text + "). Check the Pinpoint cable at both ends.";
     }
 
     // ------------------------------------------------------------------ telemetry

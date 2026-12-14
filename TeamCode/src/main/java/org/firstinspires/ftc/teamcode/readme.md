@@ -35,7 +35,7 @@ Before START, on either gamepad: **X = blue alliance, B = red alliance**. After 
 
 ## Turret robot (MAIN TURRET TELEOP)
 
-The shooter sits on a turret turned by two Axon servos (second generation, MK2) geared 1:1 to it. There is no hood: the turret only aims left and right, and the flywheel speed follows the distance to the hive once a few shots have been saved (see "Shot speed by distance"). The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
+The shooter sits on a turret turned by two Axon servos (second generation, MK2) geared 1:1 to it. The turret aims left and right, the hood sets the launch angle, and the flywheel speed follows the distance to the hive once a few shots have been saved (see "Shot speed by distance"). The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
 
 | Gamepad 1 (mechanisms) | Does |
 |---|---|
@@ -70,30 +70,29 @@ The TURRET line says LOCKED (within 2 degrees), "turning, N deg to go", or OUT O
 
 ### Turret setup (do once, in this order)
 
-1. **Robot config.** Two Servo entries, `turretServo1` and `turretServo2` (`servo1` / `servo2` from the turret test also work), and a Servo called `gate_servo` for the gate. **Put the two turret servos on different PAIRS of servo ports** (0 and 2, or 2 and 4, never 0 and 1): each pair of ports only has 2 A, and one stalled Axon MAX takes 3.6 A. A REV Servo Power Module is even better.
+1. **Robot config.** Two Servo entries, `turretServo1` and `turretServo2`, and a Servo called `gate_servo` for the gate. **Put the two turret servos on different PAIRS of servo ports** (0 and 2, or 2 and 4, never 0 and 1): each pair of ports only has 2 A, and one stalled Axon MAX takes 3.6 A. A REV Servo Power Module is even better.
 2. **Axon programmer.** Both servos in servo mode with the full range (350 degrees). If you set a different range, put it in `SERVO_RANGE_DEGREES`. For an Axon MAX on a REV hub, Axon recommends a power limit of about 66% in the programmer: the hub's servo ports can't supply a MAX's full current.
 3. **Mesh at straight ahead.** With the servos not yet meshed with the turret gear and the robot facing away from the hive, INIT and press START: both servos go to straight ahead (position 0.5) and stay there until the hive is seen. Stop, then fit the gear with the turret pointing straight ahead.
-4. **Direction, ONE servo at a time.** Unplug servo 2, INIT, START, press Y for MANUAL and push the right stick RIGHT: the turret must turn right. If it turns left, flip `SERVO_1_LEFT_SIGN`. Then plug servo 2 in, unplug servo 1, and do the same for `SERVO_2_LEFT_SIGN`. **Only then run both.** Two servos turning opposite ways fight each other, stall, and can reset a hub.
-5. **Both together.** If they hum or get warm while the turret holds still, they are fighting by a tooth: move `SERVO_2_STRAIGHT` a little (0.005 at a time) until they are quiet.
+4. **Direction, ONE servo at a time.** Unplug servo 2, INIT, START, press Y for MANUAL and push the right stick RIGHT. The turret should turn right. If it turns left, flip the first sign in `Turret.leftSign`. Then plug servo 2 in, unplug servo 1, and repeat the check for the second sign. **Only then run both.** Two servos turning opposite ways fight each other, stall, and can reset a hub.
+5. **Both together.** If they hum or get warm while the turret holds still, they are fighting by a tooth: adjust the second position in `Turret.straight` a little (0.005 at a time) until they are quiet.
 6. **Angle check.** In MANUAL, turn until the "Turret angle" line says 90 deg left and check with a square. If the turret is really at 80, `SERVO_RANGE_DEGREES` is off by the same amount (350 x 90 / 80).
 7. **Limits.** `LEFT_LIMIT_DEGREES` / `RIGHT_LIMIT_DEGREES` (90 each way now). Keep them short of anything the turret or its wires can hit.
-8. **Measure** where the turret's centre and the camera are from the robot's centre (`TURRET_FORWARD_INCHES` and the three next to it). A few inches matter close to the hive.
+8. **Measure** the turret and camera offsets from the Pinpoint's tracking point. Put the turret offsets in `TURRET_FORWARD_INCHES` and `TURRET_LEFT_INCHES`, and the camera offsets in the first two arguments to `new HiveSpot(...)`. A few inches matter close to the hive.
 9. **Odometry.** The turret teleop sets up the Pinpoint's pods from the Pedro settings, so the Pedro localizer tuning has to be right. Check: see the hive, turn away, drive around; the TURRET line should say "odometry" and stay LOCKED.
 10. **The gate.** Set `GATE_SHUT` and `GATE_OPEN` in `Shared/IntakeAndIndex.java` (0.5 and 0.2 now are guesses). A REV Smart Robot Servo does about 270 degrees over its range out of the box, so 0.3 apart is about 80 degrees.
 
-All of those numbers are at the top of `FinalTeleOp/MainTurretTeleOp.java`, except the gate's.
+The turret settings are in `FinalTeleOp/MainTurretTeleOp.java`. The gate settings are in `Shared/IntakeAndIndex.java`.
 
 If it is wrong on the robot:
 
 | Problem | Change |
 |---|---|
-| Turret turns the wrong way | flip `SERVO_1_LEFT_SIGN` and `SERVO_2_LEFT_SIGN` |
-| Servos hum or get hot while still | they are fighting: `SERVO_2_STRAIGHT`, or one sign is wrong |
+| Turret turns the wrong way | Check both signs in `Turret.leftSign` |
+| Servos hum or get hot while still | Check the second position in `Turret.straight` and both signs in `Turret.leftSign` |
 | Always a bit left or right | `TURRET_AIM_OFFSET_DEGREES` (+ aims further right) |
 | Falls behind the hive while the robot spins | raise `TURRET_LAG_SECONDS` (try 0.08) |
 | Swings past the hive and back | lower `TURRET_LAG_SECONDS` (try 0.03) |
 | A hub resets when the turret swings | lower `MAX_TURN_DEGREES_PER_SECOND` (try 240) and check the port pairs |
-| Shots taken while strafing land on the side the robot moves toward | `SHOT_LEAD_SECONDS` (try 0.3) |
 | Pollen jam at the gate while loading | lower `INDEX_LOAD_POWER` in `Shared/IntakeAndIndex.java` |
 | The gate gets stuck half open on a pollen when you shoot | raise `GATE_SWING_SECONDS` in `Shared/IntakeAndIndex.java` (try 0.25) |
 
@@ -112,7 +111,9 @@ If it is wrong on the robot:
 
 ### Shot speed by distance
 
-With no hood, the flywheel speed is the only thing that makes a shot longer or shorter, so one speed can't be right everywhere: full power that reaches from the far end sails over from close up. MAIN TURRET TELEOP works the speed out from how far the hive is. MAIN TELEOP and the autos still use the one set speed.
+MAIN TURRET TELEOP uses one launch angle set by the hood and adjusts flywheel speed for distance. MAIN TELEOP and the autos use the set speed.
+
+Use the same hood angle after teaching the shot table. If the hood angle changes, update `LAUNCH_DEGREES` to the measured angle, clear the table, and teach it again at the new angle.
 
 How it works out the speed: a pollen thrown at a fixed angle needs a speed that grows like `d / sqrt(d - c)` with the distance `d` (it has to climb to the cell, and gravity takes more off a longer flight). Twice as far needs about 1.4 times the speed, not twice. What physics can't know is how wheel speed turns into pollen speed (grip, squash, wear), so that comes from real shots the drive team saves. At a saved distance it uses exactly the saved speed. Between two saved shots it goes from one speed to the other along the curve, never above or below both. If two shots go against the curve, or the curve turns between them (its low point is around 50 inches), it uses a straight line between them instead. Past the saved shots it follows the curve.
 
@@ -276,6 +277,8 @@ teamcode/
     IntakeAndIndex      intake roller + index belt + the gate, directions and speeds in one place
     HiveAim             Limelight -> which way to face, and how far the hive is
     ShooterSettings     the set speed and P, I, F, saved on the Control Hub
+    ShotTable           saved turret shots and the speed curve between them
+    FeedPulser          feed timing for the shooter
     HubReset            recovering when a hub loses power
     AutoHandoff         tells teleop which way the robot faced when auto ended
     StartupSound        the metal pipe clang at power-on (the sound is res/raw/pipe_clang.wav)
@@ -287,7 +290,6 @@ teamcode/
       MecanumDriveFinal   field-centric drive
       Shooter             gamepad 1 shooter buttons + the D-PAD menu for speed and PID
       IndexIntake         gamepad 1 intake / index buttons
-    RobotSensors/         test OpModes (robot check, Pinpoint check, camera, colour sensor, turret)
 
   FinalAuto/
     AutoBase            what all four autos share (park deadline, clean-up, blue mirroring)
@@ -296,12 +298,12 @@ teamcode/
       MecanumDriveAuto    Pedro drive as commands that can't hang, plus camera aim
       Volley              one volley: aim, spin up, feed, stop
       FlywheelAuto, IndexIntakeAuto    the shared mechanisms as auto commands
-    pedro/              Pedro Pathing config and tuners (see pedro/PedroTuning/README.md)
-
-  SavedBackupCode/      old code, kept for reference
+    pedro/
+      PedroTuning/      calibrated drivetrain, Pinpoint and Foresight settings
+      procedures/       web tuning procedures for the team's mecanum and Pinpoint setup
 ```
 
-Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons live in `FinalTeleOp/`. Routes live in `FinalAuto/`.
+Use `Shared/` for mechanism settings used by both match modes, `FinalTeleOp/` for gamepad controls, and `FinalAuto/` for routes. See the [Pedro setup guide](FinalAuto/pedro/PedroTuning/README.md) to recalibrate the drivetrain or Pinpoint.
 
 ## Before a comp
 
@@ -316,7 +318,7 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
    - Red Weak: x 8, y 136, heading 90 (in the corner beside our parking zone, touching both walls)
    - Blue Weak: x 136, y 8, heading 270
 7. **Run each auto you will use.** Watch the "Last aim" line: it says whether the camera aimed the shot.
-8. **Pinpoint cable test.** INIT an auto, pull the Pinpoint cable for half a second, plug it back. It should say "Pinpoint restarted". Then run "TEST: Pinpoint check" and wiggle its cable at both ends: Dropouts must stay at 0 (see "When the Pinpoint drops out").
+8. **Pinpoint cable test.** Run MAIN TELEOP with the controls untouched. Gently move the Pinpoint cable at both ends and watch the Pinpoint and Drive lines for dropouts. See [When the Pinpoint drops out](#when-the-pinpoint-drops-out).
 9. **After auto.** Teleop now sets "forward" by itself from where auto ended (the Drive line says "forward set by auto"). Check it once: push the left stick away from you and the robot should drive away from you. If it is wrong, tap START the old way, and fix `RED_DRIVERS_FACE_DEGREES` in `Shared/AutoHandoff.java`. This only applies when teleop is initialised within 30 seconds of the auto ending (always true in a match). Otherwise forward is whichever way the robot faces at INIT, like before.
 10. **Limelight.** Do the setup list above and check the AIM line shows our tag numbers.
 11. Fresh battery every match (13 V or more resting).
@@ -352,7 +354,7 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 | TURRET OFF | Turret teleop: neither turret servo is in the robot config. Everything else works |
 | CAMERA OFF (turret: Y for MANUAL ...) | Turret teleop with no Limelight in the config: the turret can't find the hive by itself. Aim it with the right stick in MANUAL |
 | TURRET: only turretServo1 found, running on one servo | One turret servo is missing from the config or unplugged. It still aims, with half the strength |
-| TURRET: the servos only reach N left / N right | A straight-ahead position is too close to the end of a servo's range for the limits. Check `SERVO_RANGE_DEGREES` and `SERVO_1_STRAIGHT` / `SERVO_2_STRAIGHT` |
+| TURRET: the servos only reach N left / N right | A straight-ahead position is too close to the end of a servo's range for the limits. Check `SERVO_RANGE_DEGREES` and the positions in `Turret.straight` |
 | TURRET: no x/y from the Pinpoint | An odometry pod is missing. The turret follows the camera and the gyro only (see "Turret robot") |
 | TURRET: AUTO, waiting for the hive | It has not seen the hive since START. Point the robot at it once |
 | TURRET: HIVE OUT OF REACH: driver, turn the robot LEFT | The hive is past the turret's limit. Turn the robot that way, or hold LEFT TRIGGER on gamepad 2 |
@@ -362,13 +364,13 @@ Rule of thumb: a motor direction, a power or a speed lives in `Shared/`. Buttons
 
 If MAIN TELEOP goes ROBOT-CENTRIC while driving, or shows "PINPOINT DROPPED OUT", it is the hardware, not the code. Nothing in the teleop turns the Pinpoint off or resets it after INIT, and the SDK only calls a reading bad when it is nonsense (a jump of metres between two reads), which driving hard cannot do.
 
-**Find it with "TEST: Pinpoint check"** (Test group). Nothing moves. Press START, then:
-1. keep the robot still for 10 seconds: it measures the gyro drift (fine under 1 degree)
-2. wiggle the Pinpoint's cable at the Pinpoint end, then at the hub end, then along its length
-3. pick the robot up and shake it; knock the frame near the Pinpoint
-4. line the robot up on a tile seam, turn it one full turn by hand: "Turned" should read about 360
+**Check in MAIN TELEOP.** Keep the controls untouched and watch the Pinpoint, Drive and Field heading lines.
 
-Every dropout is counted, with the reason, and gamepad 1 rumbles the moment one starts, so whoever holds it can call out which plug was being touched. The top line gives the verdict.
+1. Let the robot sit still for 10 seconds and see whether the field heading drifts.
+2. Gently move the cable at the Pinpoint end, at the hub end and along its length.
+3. Watch for `PINPOINT DROPPED OUT` and note where you were touching the cable. The message shows the count, longest dropout and last cause.
+
+For live odometry readings while you push or turn the robot by hand, use the Pose Test in the [Pedro setup guide](FinalAuto/pedro/PedroTuning/README.md#4-check-position).
 
 **Fixes, most likely first:**
 1. Unplug and reseat the 4-pin cable at both ends; each plug should click all the way in. Then swap the cable for a new one: they break inside where they bend, and look fine.
@@ -387,7 +389,8 @@ Every dropout is counted, with the reason, and gamepad 1 rumbles the moment one 
 | Teleop backup speeds (1500 / 900) | top of `Shooter.java` |
 | Flywheel direction, smoothness, "ready" tolerance | top of `Shared/FlywheelControl.java` |
 | Intake / index / outtake power, gate positions | top of `Shared/IntakeAndIndex.java` |
-| Turret (servos, limits, aim offset, nudge) | top of `MainTurretTeleOp.java` |
+| Turret range, limits, aim offset and maximum nudge | top of `MainTurretTeleOp.java` |
+| Turret servo centres and directions | `Turret.straight` and `Turret.leftSign` in `MainTurretTeleOp.java` |
 | Turret shot speed curve (rise to the cell, launch angle) | top of `Shared/ShotTable.java` |
 | Auto aim | top of `Shared/HiveAim.java` |
 | Battery limits | top of `Shared/Battery.java` |
@@ -412,13 +415,16 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 
 ## What changed
 
+**Dec 14**
+- The Driver Station's match lists now contain MAIN TELEOP, MAIN TURRET TELEOP, and the four alliance autos. For calibration use the Pedro web tuners. For hardware checks use **Test Hardware** in the Driver Station's Utility menu. For Pinpoint dropouts use the match teleop telemetry.
+
 **Dec 11**
 - Startup sound: it now clangs when the robot is turned on, about a second and a half after the Driver Hub connects, instead of waiting for the first INIT. Still once per power-up (or code upload). If the Driver Hub was somehow missed, the first INIT plays it. Nothing to hear? In the Driver Station app's settings, Sound has to be on, and the Driver Hub's media volume up. And new code only reaches the robot when it is installed from Android Studio, not when it is pushed to GitHub.
 
 **Dec 10**
 - The strong autos went slow and wandered off the path. Two causes in the code. (1) The drive into the garden asked Pedro for 30 in/s, but Pedro only turns that into a fixed motor power and never checks the speed; on the robot that was about half the speed, and with a tired battery or sticky wheels it crawled and gave up before the garden. It is now held at the real 30 in/s. (2) Every time the Pinpoint missed three reads in a row the auto braked to a dead stop, so a flaky Pinpoint cable made the robot stutter along its paths. Short gaps are now bridged and it only brakes after a quarter of a second. In the simulator the garden drive takes 2.6 s instead of 3.5, Pinpoint blips cause no stops instead of 12, and every other run (walls, frozen robot, dead flywheel, weak autos) ends the same as before.
 - The auto screen shows how many Pinpoint reads were missed.
-- Autos: losing the Pinpoint, or not having it at INIT, no longer ends the auto: it stops driving and still shoots. A blocked park tries again. The Strong Test auto no longer waits 20 s for tags when there is no Limelight, and the line tests brake on Pinpoint dropouts like the autos.
+- Autos: losing the Pinpoint, or not having it at INIT, no longer ends the auto: it stops driving and still shoots. A blocked park tries again.
 - Bug hunt through the teleop and shared code. Fixed:
   - MAIN TURRET TELEOP: a Pinpoint blip (or the camera losing its two-tag distance) threw the flywheels to the set speed, full power, mid-volley. It now keeps the speed for the last distance and says "holding it" on screen.
   - Shot speed by distance: with saved shots either side of about 50 inches, the speed between them could drop far below both (to the minimum, at worst). It now always stays between them.
@@ -434,7 +440,6 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 
 **Dec 4**
 - The Pinpoint kept dropping out in MAIN TELEOP. That is its cable, power or the Pinpoint itself (see "When the Pinpoint drops out"), so the code now helps find which: the Drive line says why it has no heading (not answering, restarting, garbled readings, gyro fault) instead of "heading unavailable", and a "PINPOINT DROPPED OUT" line counts every dropout in the match, the longest and the last cause. Both teleops. Driving behaves exactly as before.
-- New test OpMode, "TEST: Pinpoint check": counts Pinpoint dropouts while someone wiggles its cable and shakes the robot, measures gyro drift, and checks a full turn reads 360. No motors move.
 - MAIN TURRET TELEOP sets the flywheel speed from the distance to the hive, so close shots no longer sail over at full power. It is taught with a few real shots on the BACK menu's new "Shot here" line, and uses the set speed until then. See "Shot speed by distance". MAIN TELEOP and the autos are unchanged (the autos give exactly the same result in the simulator).
 
 **Dec 3**
@@ -461,8 +466,7 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 **Nov 27 (evening)**
 - What "TEST: Robot check" found on the robot: each flywheel is slow even on its own and draws 5 to 6 A doing it (right 1100, left 1500; healthy is 2500+ at under 1 A), the index draws 6.4 A empty, and the hub with the flywheels gets about 0.9 V less than the other one. The wheels are not fighting each other and reversing one changes nothing. So the weak shots are friction and power wiring, not a setting.
 - Autos: only the index runs while feeding (the intake ran too), to leave more for the flywheels.
-- The robot check now shows both hubs' voltage for each flywheel run and flags a high index current.
-- New test OpMode, "TEST: Robot check" (in the Test group). Press START and it tests the hubs, battery, Pinpoint, camera, flywheels (each alone and both together), intake and index by itself in about 45 seconds, and leaves a report on the screen to photograph. The drive wheels never turn in this test. For the flywheels it says in words what is slowing them. Photos of the Driver Hub showed the wheels reading 840 and 1400 at full power (healthy is 2500+) with the battery falling 2 V, so the shooter is being held back mechanically or the two wheels are fighting.
+- A bench check recorded flywheel speeds of 840 and 1400 at full power (healthy is 2500+) and a 2 V battery drop. The shooter still needed mechanical and electrical troubleshooting.
 - READY now comes up at full power once the wheels have levelled off (it never did, because they were being compared with a target of 3000).
 - The shooter tuning menu has to be opened with BACK. It used to listen to the D-PAD all the time, and shots went short without anybody meaning to lower the speed. The saved numbers from before are not read, so Speed is back to 3000 (full power).
 - The screen says FULL POWER, or "held at N - NOT full power", so a low speed setting is obvious.

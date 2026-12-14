@@ -10,9 +10,8 @@ import java.util.Locale;
  * The flywheel speed for a distance to the hive. MAIN TURRET TELEOP only: the autos and MAIN
  * TELEOP keep shooting at the one set speed.
  *
- * The turret has no hood, so the flywheel speed is the only thing that makes a shot longer or
- * shorter. How fast a pollen has to leave to drop into the cell is plain projectile physics:
- * thrown at a fixed angle, the speed it needs grows with the distance d like
+ * The table assumes one launch angle set by the hood. At that angle, how fast a pollen needs
+ * to leave the shooter to reach the cell depends on the distance d like
  *
  *     d / sqrt(d - c)        where c = RISE_INCHES / tan(LAUNCH_DEGREES)
  *
@@ -39,7 +38,7 @@ public final class ShotTable {
      * hardly matters.
      */
     public static final double RISE_INCHES = 30;
-    /** The angle the shooter throws at, degrees up from level. Measure it off the exit. */
+    /** Launch angle at the hood setting used to save shots, measured up from level at the exit. */
     public static final double LAUNCH_DEGREES = 50;
 
     /** A shot saved this close to an older one replaces it: the same spot, tuned again. */

@@ -47,7 +47,7 @@ Open **Foresight Tuner** and follow it. Save the result the same way as step 3, 
 
 ## 6. Run auto
 
-Open **Tests** and try **Line Test** with a short distance first. Then run **22310 Pedro Auto Test** from the Driver Station.
+Open **Tests** and try **Line Test** with a short distance first. Once that works, use the [pre-match checklist](../../../readme.md#before-a-comp) and test the match auto you plan to run.
 
 ## If something goes wrong
 
