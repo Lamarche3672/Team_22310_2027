@@ -95,6 +95,8 @@ public final class IntakeAndIndex {
     private long gateOpenedNanos;
     private double writtenGate = Double.NaN;
     private long gateWrittenNanos;
+    /** Belt creep asked for by intake() while the gate was still open; update() starts it. */
+    private double pendingCreep = Double.NaN;
 
     public IntakeAndIndex(HardwareMap hardwareMap, Battery battery) {
         this.battery = battery;
@@ -118,6 +120,7 @@ public final class IntakeAndIndex {
      * pollen stuck at the flywheels has to be able to come back past it).
      */
     public void command(double intake, double index) {
+        pendingCreep = Double.NaN;
         set(intake, index);
         if (index != 0) holdGateOpen(System.nanoTime());
     }
@@ -137,10 +140,22 @@ public final class IntakeAndIndex {
 
     /**
      * Pull pollen in. indexCreep (0 to 1) runs the belt too, so pollen pack toward the shooter.
-     * The gate shuts at once: with it, they stop just short of the flywheels.
+     * The gate shuts, so they stop just short of the flywheels.
+     *
+     * Straight after a shot or an outtake the gate is still open on its timer. Shutting it
+     * then caught the pollen that was halfway through, with the belt pushing the next one in
+     * behind it. So the roller starts at once, but the belt and the gate wait for the timer,
+     * exactly as when every button is let go, and update() starts the belt after that.
      */
     public void intake(double indexCreep) {
-        set(1.0, clamp(indexCreep, 0.0, 1.0));
+        double creep = clamp(indexCreep, 0.0, 1.0);
+        if (isGateOpen(System.nanoTime())) {
+            set(1.0, 0.0);
+            pendingCreep = creep;
+            return;
+        }
+        pendingCreep = Double.NaN;
+        set(1.0, creep);
         gateOpenUntilNanos = 0;
     }
 
@@ -150,6 +165,7 @@ public final class IntakeAndIndex {
      * shooter menu's "Feed off" pause can be longer than GATE_STAYS_OPEN_SECONDS.
      */
     public void feed(double scale) {
+        pendingCreep = Double.NaN;
         set(1.0, clamp(scale, 0.0, 1.0));
         holdGateOpen(System.nanoTime());
     }
@@ -165,6 +181,7 @@ public final class IntakeAndIndex {
      * a moment later, or the next intake does.
      */
     public void stop() {
+        pendingCreep = Double.NaN;
         wantedIntake = 0;
         wantedIndex = 0;
         intakePower = 0;
@@ -179,6 +196,7 @@ public final class IntakeAndIndex {
         long now = System.nanoTime();
         double dt = lastUpdateNanos == 0 ? 0.0 : Math.min(0.05, (now - lastUpdateNanos) / 1e9);
         lastUpdateNanos = now;
+        if (!Double.isNaN(pendingCreep) && !isGateOpen(now)) intake(pendingCreep);
         double maxRise = POWER_RISE_PER_SECOND * battery.accelLimit() * dt;
         intakePower = ramp(intakePower, wantedIntake, maxRise);
         // A pollen that arrives slowly sits against the flywheels and drags them, so the belt

@@ -94,17 +94,24 @@ public final class ShotTable {
         int i = 0;
         while (distance[i + 1] < inches) i++;
         // Between two shots: along the physics curve from one saved speed to the other. That
-        // stays between the two speeds, and it is exact even when the wheels need some speed
-        // just to grip (wheel speed = a x pollen speed + b), which a plain scale is not.
+        // is exact even when the wheels need some speed just to grip (wheel speed = a x pollen
+        // speed + b), which a plain scale is not. It only stays between the two speeds while
+        // the curve goes one way between them, so not across its low point: with shots saved
+        // at 30 and 100 inches it asked for the minimum speed at 55.
         double p0 = physics(distance[i]);
         double p1 = physics(distance[i + 1]);
+        double low = lowestPointInches();
+        boolean curveTurns = distance[i] < low && low < distance[i + 1];
         boolean agrees = (speed[i + 1] - speed[i]) * (p1 - p0) >= 0;
-        if (agrees && Math.abs(p1 - p0) >= 0.03 * p0) {
-            return clampSpeed(speed[i] + (speed[i + 1] - speed[i]) * (physics(inches) - p0) / (p1 - p0));
+        double slowest = Math.min(speed[i], speed[i + 1]);
+        double fastest = Math.max(speed[i], speed[i + 1]);
+        if (agrees && !curveTurns && Math.abs(p1 - p0) >= 0.03 * p0) {
+            double along = speed[i] + (speed[i + 1] - speed[i]) * (physics(inches) - p0) / (p1 - p0);
+            return clampSpeed(Math.max(slowest, Math.min(fastest, along)));
         }
         // The two shots say the opposite of the curve (the closer one needed less, where the
-        // curve says more), or the curve hardly changes between them (either side of its low
-        // point). Then the curve is no help here: a straight line between the two speeds.
+        // curve says more), the curve turns between them, or it hardly changes. Then the curve
+        // is no help here: a straight line between the two speeds.
         double t = (inches - distance[i]) / (distance[i + 1] - distance[i]);
         return clampSpeed(speed[i] + t * (speed[i + 1] - speed[i]));
     }

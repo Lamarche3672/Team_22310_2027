@@ -162,7 +162,7 @@ public class MainTeleOp extends OpMode {
             shooter.loop(telemetry, gamepad1);
             feedScale = shooter.feedScale();
         }
-        if (intakeOk) intakeIndex.loop(gamepad1, telemetry, feedScale);
+        if (intakeOk) intakeIndex.loop(gamepad1, telemetry, feedScale, shooterOk && shooter.isCoasting());
 
         //----------PLAYER TWO-------------
 

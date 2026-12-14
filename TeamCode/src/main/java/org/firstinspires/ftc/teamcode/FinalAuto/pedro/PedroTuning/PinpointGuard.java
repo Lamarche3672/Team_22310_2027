@@ -9,6 +9,7 @@ import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.DeviceStatus;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import java.util.function.BooleanSupplier;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
 /**
@@ -64,6 +65,16 @@ public final class PinpointGuard implements Localizer {
     private double baseYmm;
     private boolean restarted;
 
+    // Set by an auto while it sets up the drive in INIT. Waiting here can take 5 s, and the auto
+    // clock only starts once it is over, so a START pressed meanwhile would run every deadline
+    // late (the park would end up after the buzzer). Better to stop waiting and say so.
+    private static volatile BooleanSupplier stopWaitingWhen;
+
+    /** Makes the READY wait give up once this is true. Pass null to clear it. */
+    public static void stopWaitingWhen(BooleanSupplier condition) {
+        stopWaitingWhen = condition;
+    }
+
     public static PinpointGuard open(HardwareMap map, PinpointConfig config, boolean allowPodFaults) {
         String name = config.name.get();
         GoBildaPinpointDriver pinpoint;
@@ -113,7 +124,7 @@ public final class PinpointGuard implements Localizer {
         if (Thread.currentThread().isInterrupted()) return;
         if (badStreak >= MIN_BAD_STREAK_READS
                 && secondsSince(badStreakStart) >= MAX_BAD_STREAK_SECONDS)
-            throw new IllegalStateException(explain());
+            throw new IllegalStateException(explain(true));
     }
 
     /**
@@ -220,6 +231,9 @@ public final class PinpointGuard implements Localizer {
         int readyInARow = 0;
         badStreak = 0;
         while (!Thread.currentThread().isInterrupted()) {
+            BooleanSupplier stopWaiting = stopWaitingWhen;
+            if (stopWaiting != null && stopWaiting.getAsBoolean())
+                throw new IllegalStateException("START was pressed while the Pinpoint was still starting.");
             read();
             if (status == DeviceStatus.READY) {
                 if (++readyInARow >= 2) {
@@ -238,14 +252,14 @@ public final class PinpointGuard implements Localizer {
                         badStreak = 0;
                         return;
                     }
-                    throw new IllegalStateException(explain());
+                    throw new IllegalStateException(explain(false));
                 }
             } else {
                 faultStart = 0;
             }
 
             if (secondsSince(start) >= READY_TIMEOUT_SECONDS)
-                throw new IllegalStateException(explain());
+                throw new IllegalStateException(explain(false));
             try {
                 Thread.sleep(20);
             } catch (InterruptedException stopPressed) {
@@ -264,7 +278,8 @@ public final class PinpointGuard implements Localizer {
         return (System.nanoTime() - nanos) / 1e9;
     }
 
-    private String explain() {
+    /** midRun: it had been working, so the start-up advice would point at the wrong thing. */
+    private String explain(boolean midRun) {
         DeviceStatus seen = status;
         int id = 0;
         int firmware = 0;
@@ -283,7 +298,16 @@ public final class PinpointGuard implements Localizer {
                     + " Robot, check it is a \"goBILDA Pinpoint Odometry Computer\" on the SAME I2C"
                     + " port number its cable is plugged into, and that the Pinpoint light is on. If it worked"
                     + " a moment ago, the cable or the hub dropped out." + facts;
+        if (midRun && isOtherStatus(seen))
+            return "The Pinpoint was working, then stopped giving good readings for a second."
+                    + " Check its cable at both ends; if it keeps happening, try another I2C port." + facts;
         return faultHelp(seen) + facts;
+    }
+
+    // The statuses faultHelp() has no specific advice for.
+    private static boolean isOtherStatus(DeviceStatus status) {
+        return !isPodFault(status) && status != DeviceStatus.FAULT_IMU_RUNAWAY
+                && status != DeviceStatus.CALIBRATING && status != DeviceStatus.FAULT_BAD_READ;
     }
 
     private static String faultHelp(DeviceStatus status) {

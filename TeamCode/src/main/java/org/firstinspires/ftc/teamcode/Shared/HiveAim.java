@@ -165,6 +165,8 @@ public class HiveAim {
     private long lastSeenNanos;
     private double errorDegrees = Double.NaN;
     private double distanceInches = Double.NaN;
+    /** When the last two-tag distance came in. One-tag pictures have none and don't count. */
+    private long distanceNanos;
     private String tagsInView = "";
     private int pipelineInUse = -1;
 
@@ -386,7 +388,6 @@ public class HiveAim {
     /** One new camera picture: the hive is txDegrees to the right, and the picture is ageSeconds old. */
     void onFrame(double txDegrees, double distance, double ageSeconds, long now, boolean headingOk) {
         if (!Double.isFinite(txDegrees)) return;
-        boolean wasRecent = lastSeenNanos != 0 && now - lastSeenNanos <= DISTANCE_SECONDS * 1e9;
         long previousSeenNanos = lastSeenNanos;
         // Adding the offset makes the hive look further right than it is, so the robot turns
         // further right.
@@ -428,11 +429,16 @@ public class HiveAim {
             hasAim = false;
         }
 
+        // Judged by when the last DISTANCE came in, not the last picture: a picture with one
+        // tag has no distance, and counting it kept a two-tag distance from far away alive
+        // for as long as one tag stayed in view, while the robot drove in.
+        boolean distanceRecent = distanceNanos != 0 && now - distanceNanos <= DISTANCE_SECONDS * 1e9;
         if (Double.isFinite(distance)) {
             // Light smoothing while we keep seeing it; a fresh sighting starts clean.
-            distanceInches = wasRecent && Double.isFinite(distanceInches)
+            distanceInches = distanceRecent && Double.isFinite(distanceInches)
                     ? distanceInches + 0.3 * (distance - distanceInches) : distance;
-        } else if (!wasRecent) {
+            distanceNanos = now;
+        } else if (!distanceRecent) {
             distanceInches = Double.NaN;
         }
     }
@@ -565,7 +571,7 @@ public class HiveAim {
     }
 
     double distanceInches(long now) {
-        boolean recent = lastSeenNanos != 0 && now - lastSeenNanos <= DISTANCE_SECONDS * 1e9;
+        boolean recent = distanceNanos != 0 && now - distanceNanos <= DISTANCE_SECONDS * 1e9;
         return recent ? distanceInches : Double.NaN;
     }
 

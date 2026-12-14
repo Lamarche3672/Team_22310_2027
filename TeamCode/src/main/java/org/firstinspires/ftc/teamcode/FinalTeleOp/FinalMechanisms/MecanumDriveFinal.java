@@ -51,7 +51,9 @@ public class MecanumDriveFinal {
     // is re-sent at least a few times a second: if a hub restarts it has to hear it again.
     private static final double POWER_WRITE_THRESHOLD = 0.01;
     private static final long POWER_RESEND_NANOS = 250_000_000L;
-    private static final long CURRENT_READ_NANOS = 100_000_000L;
+    // Each wheel's current is a hub message of its own and only goes on the screen, which the
+    // Driver Station refreshes four times a second. One wheel per quarter second is plenty.
+    private static final long CURRENT_READ_NANOS = 250_000_000L;
 
     // If the Pinpoint misses a read or two we keep using the last heading for a moment
     // rather than flick into robot-centric and back.
@@ -390,7 +392,7 @@ public class MecanumDriveFinal {
                 && Math.hypot(pinpoint.getPosX(DistanceUnit.INCH), pinpoint.getPosY(DistanceUnit.INCH)) < 1.0;
         if (hadHeading && nearStart && !wasNearStart
                 && now - lastGoodHeadingNanos > HEADING_HOLD_SECONDS * 1e9) {
-            if (!needsRezero) restarts++;
+            restarts++;
             needsRezero = true;
         }
         wasNearStart = nearStart;
@@ -414,6 +416,11 @@ public class MecanumDriveFinal {
      */
     public boolean pinpointRestarted() {
         return needsRezero;
+    }
+
+    /** Every Pinpoint restart this OpMode, including a second one before START was tapped. */
+    public int pinpointRestarts() {
+        return restarts;
     }
 
     public boolean isWaitingForHeading() {
@@ -504,7 +511,7 @@ public class MecanumDriveFinal {
 
     public void addPowerTelemetry(Telemetry telemetry) {
         if (frontLeftMotor == null) return;
-        // Reading a motor current is its own hub command, so only one motor each 100 ms.
+        // Reading a motor current is its own hub command, so only one motor per CURRENT_READ_NANOS.
         long now = System.nanoTime();
         if (now - lastCurrentNanos >= CURRENT_READ_NANOS) {
             lastCurrentNanos = now;

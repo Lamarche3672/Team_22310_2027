@@ -208,7 +208,7 @@ public class MainTurretTeleOp extends OpMode {
      * x, y and heading are used, so the turret does not twitch to a different answer for a loop.
      */
     private static final long READ_HOLD_NANOS = 250_000_000L;
-    private boolean restartHandled;
+    private int restartsHandled;
 
     // Turret state from one loop to the next.
     private boolean turretAuto = true;
@@ -252,6 +252,10 @@ public class MainTurretTeleOp extends OpMode {
         try {
             intakeIndex = new IntakeAndIndex(hardwareMap, battery);
             intakeOk = true;
+            if (intakeIndex.gateState() == null) {
+                problems += "GATE OFF: no \"" + IntakeAndIndex.GATE_NAME + "\" in the config. RIGHT TRIGGER only runs"
+                        + " the intake roller, or the belt would push pollen into the flywheels\n";
+            }
         } catch (RuntimeException e) {
             problems += "INTAKE OFF: " + e.getMessage() + "\n";
         }
@@ -455,15 +459,13 @@ public class MainTurretTeleOp extends OpMode {
     private void readOdometry(long now) {
         // A Pinpoint that restarted (its cable blipped) comes back with its x/y map wiped and
         // its pod settings gone. Send the settings again, and let the camera find the hive
-        // afresh in the new map. Once per restart; the drive clears it when START is tapped.
-        if (drive.pinpointRestarted()) {
-            if (!restartHandled) {
-                hive.reset();
-                if (podsSetUp) setUpOdometryPods();
-                restartHandled = true;
-            }
-        } else {
-            restartHandled = false;
+        // afresh in the new map. Once per restart, by the drive's count: going by "needs START"
+        // missed a second restart that came before anyone tapped START.
+        int restarts = drive.pinpointRestarts();
+        if (restarts != restartsHandled) {
+            hive.reset();
+            if (podsSetUp) setUpOdometryPods();
+            restartsHandled = restarts;
         }
 
         if (drive.isHeadingReady()) headingNanos = now;
@@ -591,7 +593,8 @@ public class MainTurretTeleOp extends OpMode {
             // Gate open, belt and intake roller both pushing, so the last pollen gets up too.
             intakeIndex.feed(feedScale);
         } else if (intake) {
-            intakeIndex.intake(IntakeAndIndex.INDEX_LOAD_POWER);
+            // Without the gate nothing holds the pollen back, so the belt stays still.
+            intakeIndex.intake(intakeIndex.gateState() == null ? 0 : IntakeAndIndex.INDEX_LOAD_POWER);
         } else {
             intakeIndex.command(0, 0);
         }

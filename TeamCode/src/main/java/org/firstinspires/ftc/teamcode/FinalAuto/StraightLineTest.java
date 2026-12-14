@@ -65,7 +65,9 @@ public class StraightLineTest extends LinearOpMode {
                 schedule(autoRoutine());
 
                 while (opModeIsActive()) {
-                    follower.update();
+                    // Through the drive, not follower.update(), so this test brakes on a
+                    // Pinpoint dropout and survives a hub reset the same way the autos do.
+                    drive.update();
                     Scheduler.execute();
 
                     telemetry.addData("x", follower.pose().x());

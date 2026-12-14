@@ -26,10 +26,12 @@ public class IndexIntake {
     }
 
     /**
-     * @param feedScale 1 from the shooter normally. 0 only while the flywheels are still
-     *                  turning backwards after an outtake.
+     * @param feedScale         1 from the shooter normally, 0 between pollen when the shooter
+     *                          menu's "Feed off" is set, and 0 while the flywheels are still
+     *                          turning backwards after an outtake.
+     * @param flywheelsCoasting the flywheels are still turning backwards after an outtake.
      */
-    public void loop(Gamepad gamepad, Telemetry telemetry, double feedScale) {
+    public void loop(Gamepad gamepad, Telemetry telemetry, double feedScale, boolean flywheelsCoasting) {
         boolean outtake = gamepad.left_trigger > TRIGGER_PRESSED;
         boolean intake = gamepad.right_trigger > TRIGGER_PRESSED;
         boolean shoot = gamepad.left_bumper;
@@ -42,7 +44,10 @@ public class IndexIntake {
         motors.update();
 
         telemetry.addData("Intake / index power", "%.2f / %.2f", motors.intakePower(), motors.indexPower());
-        if (shoot && !outtake && feedScale < 1.0) telemetry.addLine("Index is waiting: flywheels still turning backwards");
+        // feedScale is also 0 in every normal "Feed off" pause, so it alone said this all volley.
+        if (shoot && !outtake && feedScale < 1.0 && flywheelsCoasting) {
+            telemetry.addLine("Index is waiting: flywheels still turning backwards");
+        }
     }
 
     public void stop() {
