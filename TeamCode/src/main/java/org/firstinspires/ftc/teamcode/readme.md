@@ -35,7 +35,7 @@ Before START, on either gamepad: **X = blue alliance, B = red alliance**. After 
 
 ## Turret robot (MAIN TURRET TELEOP)
 
-The shooter sits on a turret turned by two Axon servos (second generation, MK2) geared 1:1 to it. The turret aims left and right, the hood sets the launch angle, and the flywheel speed follows the distance to the hive once a few shots have been saved (see "Shot speed by distance"). The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
+The shooter sits on a turret turned by two geared Axon MINI MK2 servos. The turret aims left and right, the hood sets the launch angle, and the flywheel speed follows the distance to the hive once a few shots have been saved (see "Shot speed by distance"). The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
 
 | Gamepad 1 (mechanisms) | Does |
 |---|---|
@@ -70,13 +70,13 @@ The TURRET line says LOCKED (within 2 degrees), "turning, N deg to go", or OUT O
 
 ### Turret setup (do once, in this order)
 
-1. **Robot config.** Two Servo entries, `turretServo1` and `turretServo2`, and a Servo called `gate_servo` for the gate. **Put the two turret servos on different PAIRS of servo ports** (0 and 2, or 2 and 4, never 0 and 1): each pair of ports only has 2 A, and one stalled Axon MAX takes 3.6 A. A REV Servo Power Module is even better.
-2. **Axon programmer.** Both servos in servo mode with the full range (350 degrees). If you set a different range, put it in `SERVO_RANGE_DEGREES`. For an Axon MAX on a REV hub, Axon recommends a power limit of about 66% in the programmer: the hub's servo ports can't supply a MAX's full current.
-3. **Mesh at straight ahead.** With the servos not yet meshed with the turret gear and the robot facing away from the hive, INIT and press START: both servos go to straight ahead (position 0.5) and stay there until the hive is seen. Stop, then fit the gear with the turret pointing straight ahead.
-4. **Direction, ONE servo at a time.** Unplug servo 2, INIT, START, press Y for MANUAL and push the right stick RIGHT. The turret should turn right. If it turns left, flip the first sign in `Turret.leftSign`. Then plug servo 2 in, unplug servo 1, and repeat the check for the second sign. **Only then run both.** Two servos turning opposite ways fight each other, stall, and can reset a hub.
-5. **Both together.** If they hum or get warm while the turret holds still, they are fighting by a tooth: adjust the second position in `Turret.straight` a little (0.005 at a time) until they are quiet.
-6. **Angle check.** In MANUAL, turn until the "Turret angle" line says 90 deg left and check with a square. If the turret is really at 80, `SERVO_RANGE_DEGREES` is off by the same amount (350 x 90 / 80).
-7. **Limits.** `LEFT_LIMIT_DEGREES` / `RIGHT_LIMIT_DEGREES` (90 each way now). Keep them short of anything the turret or its wires can hit.
+1. **Robot config.** Add `turretServo1` and `turretServo2` as positional Servo entries and check the feed gate is named `gate_servo`. If powering the Axons directly from a REV hub, use separate port pairs and lower their power limits in the programmer. An Axon MINI MK2's rated stall current exceeds the hub's 2 A per pair. [Axon wiring and power guidance](https://docs.axon-robotics.com/servos/quickstart) · [REV Control Hub specs](https://docs.revrobotics.com/duo-control/control-system-overview/control-hub-basics)
+2. **Axon programmer.** Verify both MINI MK2s are in positional Servo Mode and have matching travel settings. The code sends pulses from 500 to 2500 microseconds. The resulting turret travel depends on both the servo settings and the gears. [MINI MK2 specs](https://docs.axon-robotics.com/servos/mini)
+3. **Mesh at straight ahead.** With the gears unmeshed and the Limelight facing away from the hive, INIT and START to centre the servo at 0.5. Stop and power off before fitting the gear with the turret straight ahead.
+4. **Direction, one servo at a time.** Power down before swapping which servo is connected. With the Limelight facing away from the hive, START, press Y for MANUAL and gently push the right stick RIGHT. If the turret turns left, flip that servo's sign in `Turret.leftSign`. Repeat for the other servo.
+5. **Measure turret travel.** With one servo powered at a time, command a small move from straight ahead in MANUAL. Measure the actual turret move and compare it to the commanded "Turret angle" on the Driver Station. Multiply `TURRET_DEGREES_PER_SERVO_SWEEP` by the measured angle divided by the displayed angle, using their magnitudes. For example, 10 degrees measured against 20 displayed would turn 350 into 175. Check that both servos give the same movement before connecting them together.
+6. **Set limits.** Set `LEFT_LIMIT_DEGREES` and `RIGHT_LIMIT_DEGREES` inside the measured clearance of the turret and its wires. The right limit is negative.
+7. **Run both together.** Start at centre. If the servos hum or warm up while holding, stop and check the gear mesh, the signs and the straight-ahead positions in `Turret.straight`. The second centre can be trimmed in 0.005 steps.
 8. **Measure** the turret and camera offsets from the Pinpoint's tracking point. Put the turret offsets in `TURRET_FORWARD_INCHES` and `TURRET_LEFT_INCHES`, and the camera offsets in the first two arguments to `new HiveSpot(...)`. A few inches matter close to the hive.
 9. **Odometry.** The turret teleop sets up the Pinpoint's pods from the Pedro settings, so the Pedro localizer tuning has to be right. Check: see the hive, turn away, drive around; the TURRET line should say "odometry" and stay LOCKED.
 10. **The gate.** Set `GATE_SHUT` and `GATE_OPEN` in `Shared/IntakeAndIndex.java` (0.5 and 0.2 now are guesses). A REV Smart Robot Servo does about 270 degrees over its range out of the box, so 0.3 apart is about 80 degrees.
@@ -92,7 +92,7 @@ If it is wrong on the robot:
 | Always a bit left or right | `TURRET_AIM_OFFSET_DEGREES` (+ aims further right) |
 | Falls behind the hive while the robot spins | raise `TURRET_LAG_SECONDS` (try 0.08) |
 | Swings past the hive and back | lower `TURRET_LAG_SECONDS` (try 0.03) |
-| A hub resets when the turret swings | lower `MAX_TURN_DEGREES_PER_SECOND` (try 240) and check the port pairs |
+| A hub resets when the turret swings | Check servo power and port pairs. Lower `MAX_SERVO_SWEEPS_PER_SECOND` to slow large moves |
 | Pollen jam at the gate while loading | lower `INDEX_LOAD_POWER` in `Shared/IntakeAndIndex.java` |
 | The gate gets stuck half open on a pollen when you shoot | raise `GATE_SWING_SECONDS` in `Shared/IntakeAndIndex.java` (try 0.25) |
 
@@ -140,7 +140,7 @@ How it works out the speed: a pollen thrown at a fixed angle needs a speed that 
 - **After an auto the Driver Station still selects MAIN TELEOP.** On the turret robot pick MAIN TURRET TELEOP by hand.
 - **The autos do not move the turret yet.** Its servos get no signal in auto, so nothing holds it straight and the auto shots go wherever it points.
 - With no turret servos in the config it behaves like MAIN TELEOP.
-- The turret moves in small steps (never faster than 360 degrees a second) instead of jumping, because a servo asked for a big jump pulls its full stall current until it gets there. The intake, index and gate are only sent a new power when it changes (and a few times a second anyway, in case a hub restarted), which saves hub time every loop.
+- The turret moves in small steps. The code limits how fast servo position changes to reduce large current spikes during a swing. The intake, index and gate are only sent a new power when it changes (and a few times a second anyway, in case a hub restarted), which saves hub time every loop.
 
 ## How scoring works (and why the aim does what it does)
 
@@ -354,7 +354,7 @@ Use `Shared/` for mechanism settings used by both match modes, `FinalTeleOp/` fo
 | TURRET OFF | Turret teleop: neither turret servo is in the robot config. Everything else works |
 | CAMERA OFF (turret: Y for MANUAL ...) | Turret teleop with no Limelight in the config: the turret can't find the hive by itself. Aim it with the right stick in MANUAL |
 | TURRET: only turretServo1 found, running on one servo | One turret servo is missing from the config or unplugged. It still aims, with half the strength |
-| TURRET: the servos only reach N left / N right | A straight-ahead position is too close to the end of a servo's range for the limits. Check `SERVO_RANGE_DEGREES` and the positions in `Turret.straight` |
+| TURRET: the servos only reach N left / N right | A straight-ahead position is too close to the end of a servo's range for the limits. Check `TURRET_DEGREES_PER_SERVO_SWEEP` and the positions in `Turret.straight` |
 | TURRET: no x/y from the Pinpoint | An odometry pod is missing. The turret follows the camera and the gyro only (see "Turret robot") |
 | TURRET: AUTO, waiting for the hive | It has not seen the hive since START. Point the robot at it once |
 | TURRET: HIVE OUT OF REACH: driver, turn the robot LEFT | The hive is past the turret's limit. Turn the robot that way, or hold LEFT TRIGGER on gamepad 2 |
@@ -443,7 +443,7 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 - MAIN TURRET TELEOP sets the flywheel speed from the distance to the hive, so close shots no longer sail over at full power. It is taught with a few real shots on the BACK menu's new "Shot here" line, and uses the set speed until then. See "Shot speed by distance". MAIN TELEOP and the autos are unchanged (the autos give exactly the same result in the simulator).
 
 **Dec 3**
-- New teleop for the turret robot: MAIN TURRET TELEOP. Two Axon servos turn the shooter, 1:1. It aims with the Limelight when it can see the hive and with the Pinpoint's x/y when it can't. See "Turret robot".
+- New teleop for the turret robot: MAIN TURRET TELEOP. Two Axon servos turn the shooter through gears. It aims with the Limelight when it can see the hive and with the Pinpoint's x/y when it can't. See "Turret robot".
 - The intake and index run together when loading, and a new gate servo (`gate_servo`) holds the pollen in front of the flywheels until LEFT BUMPER. MAIN TELEOP and the autos open the gate when they feed. Robots without a gate are unchanged.
 - The intake and index are only sent a power when it changes. The autos behave exactly as before in the simulator (same eight shots, same park).
 

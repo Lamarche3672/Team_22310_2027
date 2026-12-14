@@ -50,9 +50,9 @@ import java.util.OptionalDouble;
  * turn the robot to shoot; and the intake and index always run together, with a gate in front
  * of the flywheels that holds the pollen until LEFT BUMPER (see Shared/IntakeAndIndex).
  *
- * The turret is two Axon servos on the turret gear, 1:1, so 10 degrees on a servo is 10 degrees
- * on the turret. Both servos are always given the same angle. The turret aims left / right.
- * The hood sets the launch angle, and this teleop adjusts flywheel speed for the distance to
+ * Two Axon MINI MK2 servos drive the turret through gears. Both get the same target turret
+ * angle, converted to servo positions using the measured turret travel. The hood sets the
+ * launch angle, and this teleop adjusts flywheel speed for the distance to
  * the hive (Shared/ShotTable). The drive team teaches it with a few real shots on the shooter
  * menu's "Shot here" line. Until they have, it uses the set speed.
  *
@@ -84,13 +84,10 @@ public class MainTurretTeleOp extends OpMode {
     static final String SERVO_2_NAME = "turretServo2";
 
     /**
-     * How many degrees each Axon turns from servo position 0 to position 1. Axon MK2 servos
-     * (the second generation) are listed at 0.175 degrees per microsecond over 500 to 2500
-     * microseconds, which is 350. If the range was changed with the Axon programmer, put the new
-     * one here. Gears are 1:1, so the turret turns the same. If this is wrong, every angle is off
-     * by the same factor: in MANUAL turn to "90 deg left" and check it with a square.
+     * Turret degrees per full servo position sweep, including the gearing. The initial 350
+     * is unmeasured. Calibrate from a small manual move with one servo powered at a time.
      */
-    static final double SERVO_RANGE_DEGREES = 350;
+    static final double TURRET_DEGREES_PER_SERVO_SWEEP = 350;
 
     /**
      * How far the turret may turn, in degrees from straight ahead (left is positive). Keep it
@@ -101,12 +98,10 @@ public class MainTurretTeleOp extends OpMode {
     static final double RIGHT_LIMIT_DEGREES = -90;
 
     /**
-     * The turret is never asked to move faster than this. Asking a servo for a big jump makes it
-     * pull its full stall current until it gets there (an Axon MAX: 3.6 A), and a hub's servo
-     * ports only have 2 A per pair. A steady stream of small steps keeps the current down. An
-     * Axon MAX on a hub's 5 V does about 430 degrees a second unloaded, so this is just under.
+     * Limit changes in servo position per second, in full 0-to-1 sweeps. Keep this limit in
+     * servo units so calibrating a geared-down turret cannot make the servos move faster.
      */
-    static final double MAX_TURN_DEGREES_PER_SECOND = 360;
+    static final double MAX_SERVO_SWEEPS_PER_SECOND = 360.0 / 350.0;
     /**
      * How far behind its command the turret runs (servo delay). It is aimed this far into the
      * future so it stays on the hive while the robot turns, and it is how the code judges when
@@ -689,17 +684,16 @@ public class MainTurretTeleOp extends OpMode {
 
     /**
      * The two turret servos. Takes an angle in degrees (0 = straight ahead, left positive) and
-     * turns it into the two servo positions, staying inside the turret's limits and never moving
-     * faster than MAX_TURN_DEGREES_PER_SECOND. It also keeps a guess of where the turret really
-     * is, because a servo cannot say: the guess is the command, TURRET_LAG_SECONDS late.
+     * turns it into two servo positions within the turret's limits. The servo positions change
+     * at most MAX_SERVO_SWEEPS_PER_SECOND. The angle estimate uses the servo delay in
+     * TURRET_LAG_SECONDS.
      *
      * Runs with one servo if only one is in the config (useful for the first test, see the
      * readme), never with none.
      */
     static final class Turret {
         // Small changes are not sent: each write is a message to the hub, two per loop with two
-        // servos. 0.001 is a third of a degree, well inside LOCKED. Everything is re-sent a few
-        // times a second anyway (exactly), in case a hub restarted and forgot it.
+        // servos. Resend the position a few times a second in case a hub restarts.
         private static final double WRITE_THRESHOLD = 0.001;
         private static final long RESEND_NANOS = 250_000_000L;
         /** Once out of reach on one side, the other side has to be this much closer before it swaps. */
@@ -726,6 +720,9 @@ public class MainTurretTeleOp extends OpMode {
             if (one == null && two == null) {
                 throw new IllegalArgumentException(SERVO_1_NAME + " and " + SERVO_2_NAME + " are not in the robot config");
             }
+            if (!Double.isFinite(TURRET_DEGREES_PER_SERVO_SWEEP) || TURRET_DEGREES_PER_SERVO_SWEEP <= 0) {
+                throw new IllegalArgumentException("TURRET_DEGREES_PER_SERVO_SWEEP must be positive and finite");
+            }
             servos = new Servo[] {one, two};
             double left = LEFT_LIMIT_DEGREES;
             double right = RIGHT_LIMIT_DEGREES;
@@ -736,8 +733,8 @@ public class MainTurretTeleOp extends OpMode {
                     ((PwmControl) servos[i]).setPwmRange(new PwmControl.PwmRange(500, 2500));
                 }
                 // How far this servo can go each way before it runs out of positions (0 to 1).
-                double roomUp = (1 - straight[i]) * SERVO_RANGE_DEGREES;
-                double roomDown = straight[i] * SERVO_RANGE_DEGREES;
+                double roomUp = (1 - straight[i]) * TURRET_DEGREES_PER_SERVO_SWEEP;
+                double roomDown = straight[i] * TURRET_DEGREES_PER_SERVO_SWEEP;
                 left = Math.min(left, leftSign[i] > 0 ? roomUp : roomDown);
                 right = Math.max(right, leftSign[i] > 0 ? -roomDown : -roomUp);
             }
@@ -745,7 +742,7 @@ public class MainTurretTeleOp extends OpMode {
             rightLimit = Math.min(0, right);
             if (leftLimit < LEFT_LIMIT_DEGREES || rightLimit > RIGHT_LIMIT_DEGREES) {
                 warning = String.format("TURRET: the servos only reach %.0f left / %.0f right"
-                        + " (check SERVO_RANGE_DEGREES and the straight-ahead positions)", leftLimit, -rightLimit);
+                        + " (check TURRET_DEGREES_PER_SERVO_SWEEP and the straight-ahead positions)", leftLimit, -rightLimit);
             }
             if (one == null || two == null) {
                 warning += (warning.isEmpty() ? "" : "\n") + "TURRET: only " + (one == null ? SERVO_2_NAME : SERVO_1_NAME)
@@ -758,7 +755,7 @@ public class MainTurretTeleOp extends OpMode {
             double dt = lastNanos == 0 ? 0 : Math.min(0.1, (now - lastNanos) / 1e9);
             lastNanos = now;
             double goal = reachable(wantedDegrees);
-            double step = MAX_TURN_DEGREES_PER_SECOND * dt;
+            double step = MAX_SERVO_SWEEPS_PER_SECOND * TURRET_DEGREES_PER_SERVO_SWEEP * dt;
             // The very first call (dt 0) sends straight ahead, and it turns from there like any
             // other move. Jumping to the goal would show LOCKED before the servos had moved.
             commanded += Math.max(-step, Math.min(step, goal - commanded));
@@ -789,7 +786,7 @@ public class MainTurretTeleOp extends OpMode {
         private void write(double degrees, long now) {
             for (int i = 0; i < 2; i++) {
                 if (servos[i] == null) continue;
-                double position = straight[i] + leftSign[i] * degrees / SERVO_RANGE_DEGREES;
+                double position = straight[i] + leftSign[i] * degrees / TURRET_DEGREES_PER_SERVO_SWEEP;
                 position = Math.max(0, Math.min(1, position));
                 if (Math.abs(position - written[i]) >= WRITE_THRESHOLD || Double.isNaN(written[i])
                         || now - writtenNanos[i] >= RESEND_NANOS) {
