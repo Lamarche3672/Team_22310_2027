@@ -13,92 +13,88 @@ import org.firstinspires.ftc.robotcore.internal.network.NetworkConnectionHandler
 import org.firstinspires.ftc.teamcode.R;
 
 /**
- * The robot's startup sound: a metal pipe clang when the robot is turned on (or new code is
- * uploaded), as soon as the Driver Hub has connected to it.
- *
- * The Control Hub has no speaker. The SDK sends the sound to the Driver Hub, so that is where
- * it comes out: the Driver Station app's Sound setting has to be on and the Driver Hub's media
- * volume up. At power-on the Driver Hub connects a few seconds after the robot, so the clang
- * waits for it. If that is ever missed, the first INIT plays it instead.
- *
- * The sound is TeamCode/src/main/res/raw/pipe_clang.wav, the "Metal pipe clang" from
- * myinstants.com. Swap in any short .wav with the same name to change it.
+ * Plays the metal pipe clang once after each Robot Controller startup or Restart Robot.
+ * The SDK sends it to the Driver Hub once the Driver Station connection settles.
  */
-public final class StartupSound {
-    /** true clangs on every INIT as well, not just once at power-on. */
+public final class StartupSound implements OpModeManagerNotifier.Notifications {
+    /** Play on subsequent INITs too when enabled. */
     public static final boolean EVERY_INIT = false;
 
-    // Right after it connects the Driver Hub is still busy fetching the OpMode list and
-    // settings, and a sound sent in that moment can get lost.
+    // Give the Driver Station time to fetch its OpMode list and settings.
     private static final long AFTER_CONNECT_MS = 1500;
     private static final long CHECK_EVERY_MS = 250;
 
-    private static OpModeManagerImpl manager;
-    private static OpModeManagerNotifier.Notifications listener;
-    private static volatile boolean played;
-    private static Thread waiter;
+    private static StartupSound current;
 
-    private StartupSound() {
-    }
+    private final Context app;
+    private final OpModeManagerImpl manager;
+    private final Thread waiter;
+    private boolean closed;
+    private boolean played;
 
-    /** The SDK calls this when the robot app starts, and again after a Restart Robot. */
-    @OnCreateEventLoop
-    public static void attach(Context context, FtcEventLoop eventLoop) {
-        if (manager != null) manager.unregisterListener(listener);
-        Context app = context.getApplicationContext();
-        listener = new OpModeManagerNotifier.Notifications() {
-            @Override
-            public void onOpModePreInit(OpMode opMode) {
-                // The SDK runs its own idle OpMode whenever nothing else is running. That is
-                // not someone pressing INIT.
-                if (opMode instanceof OpModeManagerImpl.DefaultOpMode) return;
-                if (EVERY_INIT || claim()) {
-                    // Off the OpMode thread: loading the file takes a moment, and a sound must
-                    // never be the reason an OpMode is slow to start.
-                    new Thread(() -> clang(app), "startup sound").start();
-                }
-            }
-
-            @Override
-            public void onOpModePreStart(OpMode opMode) {
-            }
-
-            @Override
-            public void onOpModePostStop(OpMode opMode) {
-            }
-        };
-        manager = eventLoop.getOpModeManager();
-        manager.registerListener(listener);
-        waitForDriverHub(app);
-    }
-
-    /** True for whoever gets to play it first: the power-on wait or an INIT, never both. */
-    private static synchronized boolean claim() {
-        if (played) return false;
-        played = true;
-        return true;
-    }
-
-    private static synchronized void waitForDriverHub(Context app) {
-        // A Restart Robot calls attach() again; one waiter is enough, and none once it played.
-        if (played || (waiter != null && waiter.isAlive())) return;
-        waiter = new Thread(() -> {
-            try {
-                while (!played) {
-                    if (!driverHubConnected()) {
-                        Thread.sleep(CHECK_EVERY_MS);
-                        continue;
-                    }
-                    Thread.sleep(AFTER_CONNECT_MS);
-                    // Still there? A Driver Hub that dropped straight off again gets waited for.
-                    if (driverHubConnected() && claim()) clang(app);
-                }
-            } catch (InterruptedException appClosing) {
-                // the robot app is shutting down; nothing to play
-            }
-        }, "startup sound: waiting for the Driver Hub");
+    private StartupSound(Context app, OpModeManagerImpl manager) {
+        this.app = app;
+        this.manager = manager;
+        waiter = new Thread(this::waitForDriverHub, "startup sound: waiting for the Driver Hub");
         waiter.setDaemon(true);
-        waiter.start();
+    }
+
+    /** The SDK creates a fresh event loop on startup and after Restart Robot. */
+    @OnCreateEventLoop
+    public static synchronized void attach(Context context, FtcEventLoop eventLoop) {
+        if (current != null) current.close();
+        current = new StartupSound(context.getApplicationContext(), eventLoop.getOpModeManager());
+        current.manager.registerListener(current);
+        current.waiter.start();
+    }
+
+    private void close() {
+        synchronized (this) {
+            closed = true;
+        }
+        waiter.interrupt();
+        manager.unregisterListener(this);
+    }
+
+    @Override
+    public void onOpModePreInit(OpMode opMode) {
+        // A driver pressing INIT can play the sound before the connection wait finishes.
+        if (opMode instanceof OpModeManagerImpl.DefaultOpMode) return;
+        new Thread(() -> play(EVERY_INIT), "startup sound").start();
+    }
+
+    @Override
+    public void onOpModePreStart(OpMode opMode) {
+    }
+
+    @Override
+    public void onOpModePostStop(OpMode opMode) {
+    }
+
+    private void waitForDriverHub() {
+        try {
+            while (pending()) {
+                if (!driverHubConnected()) {
+                    Thread.sleep(CHECK_EVERY_MS);
+                    continue;
+                }
+                Thread.sleep(AFTER_CONNECT_MS);
+                if (driverHubConnected()) play(false);
+            }
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private synchronized boolean pending() {
+        return !closed && !played;
+    }
+
+    // Both paths play on background threads. They share one claim per event loop.
+    private synchronized void play(boolean repeat) {
+        if (closed || (played && !repeat)) return;
+        played = true;
+        clang(app);
     }
 
     private static boolean driverHubConnected() {

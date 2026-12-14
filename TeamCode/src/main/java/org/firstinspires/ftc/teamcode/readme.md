@@ -417,6 +417,7 @@ That finds logic bugs. It cannot find a backwards motor, a wrong camera angle or
 
 **Dec 14**
 - The Driver Station's match lists now contain MAIN TELEOP, MAIN TURRET TELEOP, and the four alliance autos. For calibration use the Pedro web tuners. For hardware checks use **Test Hardware** in the Driver Station's Utility menu. For Pinpoint dropouts use the match teleop telemetry.
+- The metal pipe clang plays once after power-up and after each **Restart Robot**. It plays on the Driver Hub about 1.5 seconds after the connection is ready. If you press INIT first, that plays the same clang. The Driver Station's Sound setting and media volume control playback.
 
 **Dec 11**
 - Startup sound: it now clangs when the robot is turned on, about a second and a half after the Driver Hub connects, instead of waiting for the first INIT. Still once per power-up (or code upload). If the Driver Hub was somehow missed, the first INIT plays it. Nothing to hear? In the Driver Station app's settings, Sound has to be on, and the Driver Hub's media volume up. And new code only reaches the robot when it is installed from Android Studio, not when it is pushed to GitHub.
