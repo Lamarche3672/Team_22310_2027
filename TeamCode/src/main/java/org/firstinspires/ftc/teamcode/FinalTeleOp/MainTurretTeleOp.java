@@ -4,7 +4,7 @@ RIGHT TRIGGER: Intake + index together: pollen are carried up and wait at the ga
 LEFT TRIGGER: Spit everything out (intake, index and shooter run backwards, gate open)
 RIGHT BUMPER (hold): Spin up the shooter
 LEFT BUMPER (hold): Shoot: gate opens, intake + index push pollen into the shooter
-Y: Turret AUTO on / off (it starts on)
+Y: Turret AUTO / MANUAL (starts in MANUAL)
 RIGHT STICK left/right: AUTO = nudge the aim left / right (kept for the match). MANUAL = turn the turret
 RIGHT STICK BUTTON: AUTO = nudge back to 0. MANUAL = turret straight ahead
 BACK: Shooter tuning menu (same as MAIN TELEOP)
@@ -29,7 +29,6 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.Gamepad;
-import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -52,12 +51,8 @@ import java.util.OptionalDouble;
  * turn the robot to shoot; and the intake and index always run together, with a gate in front
  * of the flywheels that holds the pollen until LEFT BUMPER (see Shared/IntakeAndIndex).
  *
- * The turret is one Axon MINI MK2 in continuous rotation mode, positioned by two absolute
- * angle readers (FinalTeleOp/ContinuousTurret, see the readme). Until its measurements are
- * entered there, INIT reports the turret off rather than moving it blind. Configured as normal
- * servos instead, turretServo1 and turretServo2 drive it as a pair of positional servos that
- * both get the same target turret angle, converted to servo positions using the measured
- * turret travel. The hood sets the launch angle, and this teleop adjusts flywheel speed for
+ * One Axon MINI MK2 uses turretAngle0 for feedback in both Servo and CR mode.
+ * The config must match its installed firmware. The hood sets the launch angle, and this teleop adjusts flywheel speed for
  * the distance to the hive (Shared/ShotTable). The drive team teaches it with a few real shots
  * on the shooter menu's "Shot here" line. Until they have, it uses the set speed.
  *
@@ -72,8 +67,7 @@ import java.util.OptionalDouble;
  *   Without x/y (an odometry pod unplugged) it falls back to the camera plus the gyro, the same
  *   trick the auto aim uses: right while turning, but it can't follow the robot driving sideways.
  *
- * The turret lives in this file (the Turret and HiveSpot classes at the bottom). The camera
- * reading is Shared/HiveAim, the same code the autos aim with.
+ * TurretAxis handles hardware, TurretMotion handles feedback, and HiveSpot tracks the hive.
  *
  * Everything is optional, like in MAIN TELEOP: a missing turret, camera, intake or shooter
  * switches that one thing off with a message and the rest still works. With no turret at all
@@ -84,33 +78,11 @@ public class MainTurretTeleOp extends OpMode {
 
     // ======================= TURRET SETUP: check these on the robot =======================
 
-    // The two Servo entries in the robot config. Put them on different pairs of servo ports.
-    // The continuous-rotation setup (see the readme) uses turretServo1 alone, configured as a
-    // Continuous Rotation Servo; turretServo1 is only for this two-servo positional fallback.
     static final String SERVO_1_NAME = "turretServo1";
     static final String CR_ANGLE_0_NAME = "turretAngle0";
     static final String CR_ANGLE_1_NAME = "turretAngle1";
     static final String SERVO_2_NAME = "turretServo2";
 
-    /**
-     * Turret degrees per full servo position sweep, including the gearing. The initial 350
-     * is unmeasured. Calibrate from a small manual move with one servo powered at a time.
-     */
-    static final double TURRET_DEGREES_PER_SERVO_SWEEP = 350;
-
-    /**
-     * How far the turret may turn, in degrees from straight ahead (left is positive). Keep it
-     * short of anything the turret or the camera / flywheel wires could hit. If a servo cannot
-     * reach this far the code uses less and says so at INIT.
-     */
-    static final double LEFT_LIMIT_DEGREES = 90;
-    static final double RIGHT_LIMIT_DEGREES = -90;
-
-    /**
-     * Limit changes in servo position per second, in full 0-to-1 sweeps. Keep this limit in
-     * servo units so calibrating a geared-down turret cannot make the servos move faster.
-     */
-    static final double MAX_SERVO_SWEEPS_PER_SECOND = 360.0 / 350.0;
     /**
      * How far behind its command the turret runs (servo delay). It is aimed this far into the
      * future so it stays on the hive while the robot turns, and it is how the code judges when
@@ -135,7 +107,7 @@ public class MainTurretTeleOp extends OpMode {
      * LOCKED when the turret is this close to the hive. The cell opening is 20 inches wide,
      * about 5 degrees either side at 8 feet, so 2 leaves room.
      */
-    static final double LOCKED_DEGREES = 2.0;
+    static final double LOCKED_DEGREES = TurretMotion.TOLERANCE;
 
     private static final double TRIGGER_HELD = 0.3;
     private static final double TRIGGER_PRESSED = 0.1;
@@ -145,7 +117,7 @@ public class MainTurretTeleOp extends OpMode {
     private IntakeAndIndex intakeIndex;
     private final Shooter shooter = new Shooter();
     private final HiveAim aim = new HiveAim();
-    private Turret turret;
+    private TurretAxis turret;
     private AnalogInput turretAngle0;
     private AnalogInput turretAngle1;
     // Camera forward offset, camera left offset, and guessed range before a measurement, in inches.
@@ -175,12 +147,11 @@ public class MainTurretTeleOp extends OpMode {
     private int restartsHandled;
 
     // Turret state from one loop to the next.
-    private boolean turretAuto = true;
-    private boolean crCentering;
+    private boolean turretAuto;
+    private boolean centering;
     private boolean yWasDown;
     private boolean stickButtonWasDown;
     private double nudgeDegrees;
-    private double manualDegrees;
     private int wasOutOfReach;
     private long outOfReachBuzzNanos;
     private long lastLoopNanos;
@@ -235,17 +206,14 @@ public class MainTurretTeleOp extends OpMode {
         }
 
         try {
-            // The CR turret uses turretServo1 and turretAngle0 for control.
-            CRServo continuous = hardwareMap.tryGet(CRServo.class, SERVO_1_NAME);
-            if (continuous != null) {
-                turretAngle0 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_0_NAME);
-                turretAngle1 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_1_NAME);
-                turret = new Turret(new ContinuousTurret(continuous, turretAngle0));
-            } else {
-                turret = new Turret(hardwareMap.tryGet(Servo.class, SERVO_1_NAME),
-                        hardwareMap.tryGet(Servo.class, SERVO_2_NAME));
+            turretAngle0 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_0_NAME);
+            turretAngle1 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_1_NAME);
+            if (hardwareMap.tryGet(Servo.class, SERVO_2_NAME) != null
+                    || hardwareMap.tryGet(CRServo.class, SERVO_2_NAME) != null) {
+                throw new IllegalArgumentException("second Axon needs paired calibration");
             }
-            if (!turret.warning().isEmpty()) problems += turret.warning() + "\n";
+            turret = new TurretAxis(hardwareMap.tryGet(Servo.class, SERVO_1_NAME),
+                    hardwareMap.tryGet(CRServo.class, SERVO_1_NAME), turretAngle0);
         } catch (RuntimeException e) {
             problems += "TURRET OFF: " + e.getMessage() + "\n";
         }
@@ -304,14 +272,11 @@ public class MainTurretTeleOp extends OpMode {
         telemetry.addLine("Keep robot STILL during calibration; wait for Pinpoint READY.");
         if (shooterOk) telemetry.addLine(shooter.describeSpeeds());
         if (turret != null) {
-            telemetry.addLine("Turret: " + turret.describe() + ". It does not move until START.");
+            telemetry.addData("Turret", "%s / MANUAL, %.0f left / %.0f right. Start straight ahead.",
+                    turret.mode(), TurretMotion.LEFT, -TurretMotion.RIGHT);
         }
-        if (turretAngle0 != null) {
-            telemetry.addData("Turret analog 0 (V)", "%.3f", ContinuousTurret.voltage(turretAngle0));
-        }
-        if (turretAngle1 != null) {
-            telemetry.addData("Turret analog 1 (V)", "%.3f", ContinuousTurret.voltage(turretAngle1));
-        }
+        if (turretAngle0 != null) telemetry.addData("Turret analog 0 (V)", "%.3f", TurretAxis.voltage(turretAngle0));
+        if (turretAngle1 != null) telemetry.addData("Turret analog 1 (V)", "%.3f", TurretAxis.voltage(turretAngle1));
         addDriveTelemetry();
         telemetry.update();
     }
@@ -330,10 +295,11 @@ public class MainTurretTeleOp extends OpMode {
 
     @Override
     public void start() {
-        if (turret != null) {
-            turret.start();
-            manualDegrees = turret.commanded();
-        }
+        turretAuto = centering = false;
+        yWasDown = gamepad1.y;
+        stickButtonWasDown = gamepad1.right_stick_button;
+        nudgeDegrees = 0;
+        if (turret != null) turret.start();
         // Tell the driver straight away if field-centric is not available.
         if (!drive.isFieldRelative()) {
             gamepad2.rumble(800);
@@ -395,13 +361,13 @@ public class MainTurretTeleOp extends OpMode {
         if (aiming && !cameraOnTarget) aimPower = turnTowardRememberedHive(shooterOffset);
         boolean turningFromMap = Double.isFinite(aimPower);
         if (aimOk) {
-            if (aiming && !turningFromMap) {
+            if (aiming && !turningFromMap && !aim.aimingAtDownCell()) {
                 aimPower = aim.rotatePower(drive.rawHeading() + shooterOffset, drive.headingRate(), drive.isHeadingReady());
             } else {
                 aim.release();
             }
         }
-        if (Double.isNaN(aimPower)) {
+        if (!Double.isFinite(aimPower)) {
             drive.driveField(forward, strafe, rotate, false);
         } else {
             drive.driveField(forward, strafe, aimPower, true);
@@ -593,81 +559,55 @@ public class MainTurretTeleOp extends OpMode {
     // ------------------------------------------------------------------ turret buttons
 
     private void runTurret(double dt, long now) {
-        boolean y = gamepad1.y && !gamepad1.start;
-        if (y && !yWasDown) {
+        if (gamepad1.y && !gamepad1.start && !yWasDown) {
             turretAuto = !turretAuto;
-            crCentering = false;
-            // Two blips = AUTO, one = MANUAL, so the operator knows without looking.
+            centering = false;
             gamepad1.rumbleBlips(turretAuto ? 2 : 1);
         }
-        yWasDown = y;
+        yWasDown = gamepad1.y;
 
         double stick = gamepad1.right_stick_x;
-        // Ignore tiny stick movements and NaN from a gamepad dropout.
-        if (!Double.isFinite(stick) || Math.abs(stick) < 0.15) stick = 0;
-        boolean stickButton = gamepad1.right_stick_button;
-        boolean stickClicked = stickButton && !stickButtonWasDown;
-        stickButtonWasDown = stickButton;
+        if (!Double.isFinite(stick) || Math.abs(stick) <= 0.15) stick = 0;
+        else stick = Math.copySign((Math.abs(stick) - 0.15) / 0.85, stick);
+        boolean click = gamepad1.right_stick_button && !stickButtonWasDown;
+        stickButtonWasDown = gamepad1.right_stick_button;
 
-        double hiveDegrees = turretAuto ? hiveTurretDegrees(TURRET_LAG_SECONDS, now) : Double.NaN;
-        boolean tracking = Double.isFinite(hiveDegrees);
-        if (turretAuto && stickClicked) nudgeDegrees = 0;
-        double wanted;
-        if (tracking) {
-            // The nudge is in "further right" degrees, like the offset. Left is positive for
-            // the turret, so both are taken off.
-            // Full stick nudges the aim by 8 degrees per second.
-            nudgeDegrees += stick * 8.0 * dt;
-            nudgeDegrees = Math.max(-MAX_NUDGE_DEGREES, Math.min(MAX_NUDGE_DEGREES, nudgeDegrees));
-            wanted = hiveDegrees - TURRET_AIM_OFFSET_DEGREES - nudgeDegrees;
-        } else {
-            // In AUTO with nothing to aim at it just holds: the stick is the nudge there, and
-            // turning the turret by hand would only be undone when the hive turns up.
-            if (!turretAuto) {
-                // Full stick turns the turret by 150 degrees per second.
-                manualDegrees -= stick * 150.0 * dt;
-                manualDegrees = Math.max(turret.rightLimit(), Math.min(turret.leftLimit(), manualDegrees));
-                if (stickClicked) manualDegrees = 0;
+        double wanted = Double.NaN;
+        if (turretAuto) {
+            double bearing = hiveTurretDegrees(TURRET_LAG_SECONDS, now);
+            if (click) nudgeDegrees = 0;
+            if (Double.isFinite(bearing)) {
+                if (!click) nudgeDegrees = Math.max(-MAX_NUDGE_DEGREES,
+                        Math.min(MAX_NUDGE_DEGREES, nudgeDegrees + stick * 8 * dt));
+                wanted = bearing - TURRET_AIM_OFFSET_DEGREES - nudgeDegrees;
             }
-            wanted = manualDegrees;
-        }
-        if (turret.continuous != null && !turretAuto) {
-            if (stick != 0) crCentering = false;
-            else if (stickClicked) crCentering = true;
-            if (crCentering) {
-                turret.aim(0, now);
-                if (Math.abs(turret.estimate()) <= LOCKED_DEGREES) crCentering = false;
-            } else {
-                turret.drive(-stick, now);
-            }
-        } else if (turret.continuous != null && !tracking) {
-            turret.drive(0, now);
         } else {
-            turret.aim(wanted, now);
+            if (stick != 0) centering = false;
+            else if (click) centering = true;
+            if (centering) wanted = 0;
         }
-        // Start manual control or hold from the most recent command when tracking stops.
-        if (tracking) manualDegrees = turret.commanded();
+        turret.update(wanted, turretAuto ? 0 : -stick, now);
+        TurretMotion motion = turret.motion;
+        if (centering && motion.settled(now)) centering = false;
 
-        // The driver is the one who has to fix "out of reach", so their gamepad buzzes. Not
-        // over and over while the hive hovers right at a limit.
-        int outOfReach = tracking ? turret.outOfReach() : 0;
+        int outOfReach = turretAuto && motion.ready ? motion.outOfReach : 0;
         if (outOfReach != 0 && wasOutOfReach == 0 && now - outOfReachBuzzNanos > 2_000_000_000L) {
             gamepad2.rumble(300);
             outOfReachBuzzNanos = now;
         }
         wasOutOfReach = outOfReach;
-
-        String fault = turret.fault();
-        String setup = turret.status();
-        telemetry.addData("TURRET", fault != null ? "OFF: " + fault
-                : setup != null ? setup
-                : turretStatus(tracking ? hiveTurretDegrees(0, now) : Double.NaN, outOfReach, now));
-        if (turretAngle0 != null && Double.isFinite(turret.estimate())) {
-            telemetry.addData("Measured turret angle", describeAngle(turret.estimate()));
+        String status = motion.fault != null ? "OFF: " + motion.fault
+                : !motion.ready ? "Waiting for steady feedback"
+                : centering ? "MANUAL: centering"
+                : turretStatus(Double.isFinite(wanted) ? hiveTurretDegrees(0, now) : Double.NaN, outOfReach, now);
+        telemetry.addData("TURRET", turret.mode() + " / " + status);
+        telemetry.addData("Turret analog 0 (V)", "%.3f", turret.volts());
+        if (turretAngle1 != null) telemetry.addData("Turret analog 1 (V)", "%.3f", TurretAxis.voltage(turretAngle1));
+        if (motion.ready) {
+            telemetry.addData("Measured angle", describeAngle(motion.angle));
+            if (Double.isFinite(wanted)) telemetry.addData("Turret target", describeAngle(motion.target));
+            if (turretAuto) telemetry.addData("Nudge (+right)", "%.1f", nudgeDegrees);
         }
-        telemetry.addData("Turret angle", "%s%s", describeAngle(turret.commanded()),
-                tracking ? String.format(", nudge %.1f %s (right stick)", Math.abs(nudgeDegrees),
-                        nudgeDegrees >= 0 ? "right" : "left") : "");
     }
 
     private String turretStatus(double hiveNowDegrees, int outOfReach, long now) {
@@ -693,10 +633,10 @@ public class MainTurretTeleOp extends OpMode {
         }
         double distance = odometryOk && hive.isKnown() ? Math.hypot(hive.x() - robotX, hive.y() - robotY) : Double.NaN;
         String howFar = Double.isFinite(distance) ? String.format(", %.0f in%s", distance, hive.distanceIsSure(robotX, robotY) ? "" : " (guess)") : "";
-        double wantedNow = Turret.wrapDegrees(hiveNowDegrees - TURRET_AIM_OFFSET_DEGREES - nudgeDegrees);
-        double toGo = Math.abs(Turret.wrapDegrees(wantedNow - turret.estimate()));
-        boolean reachableNow = wantedNow <= turret.leftLimit() + LOCKED_DEGREES && wantedNow >= turret.rightLimit() - LOCKED_DEGREES;
-        return (toGo <= LOCKED_DEGREES && reachableNow ? "LOCKED" : String.format("turning, %.0f deg to go", toGo))
+        double wantedNow = TurretMotion.wrap(hiveNowDegrees - TURRET_AIM_OFFSET_DEGREES - nudgeDegrees);
+        double toGo = Math.abs(TurretMotion.wrap(wantedNow - turret.estimate()));
+        boolean reachableNow = wantedNow <= TurretMotion.LEFT + LOCKED_DEGREES && wantedNow >= TurretMotion.RIGHT - LOCKED_DEGREES;
+        return (turret.motion.settled(now) && toGo <= LOCKED_DEGREES && reachableNow ? "LOCKED" : String.format("turning, %.0f deg to go", toGo))
                 + " (" + source + howFar + ")";
     }
 
@@ -730,210 +670,6 @@ public class MainTurretTeleOp extends OpMode {
 
         drive.stop();
         aim.stop();
-    }
-
-    // ===================================================================== the turret itself
-
-    /**
-     * The two turret servos. Takes an angle in degrees (0 = straight ahead, left positive) and
-     * turns it into two servo positions within the turret's limits. The servo positions change
-     * at most MAX_SERVO_SWEEPS_PER_SECOND. The angle estimate uses the servo delay in
-     * TURRET_LAG_SECONDS.
-     *
-     * Runs with one servo if only one is in the config (useful for the first test, see the
-     * readme), never with none.
-     */
-    static final class Turret {
-        // Small changes are not sent: each write is a message to the hub, two per loop with two
-        // servos. Resend the position a few times a second in case a hub restarts.
-        private static final double WRITE_THRESHOLD = 0.001;
-        private static final long RESEND_NANOS = 250_000_000L;
-        /** Once out of reach on one side, the other side has to be this much closer before it swaps. */
-        private static final double SWAP_SIDES_DEGREES = 15;
-
-        private final Servo[] servos;
-        private final ContinuousTurret continuous;
-        // Straight-ahead positions in turretServo1, turretServo2 order.
-        private final double[] straight = {0.5, 0.5};
-        // In the same order, +1 means the servo position increases when the turret turns left.
-        private final double[] leftSign = {1, 1};
-        private final double[] written = {Double.NaN, Double.NaN};
-        private final long[] writtenNanos = new long[2];
-        private final double leftLimit;
-        private final double rightLimit;
-        private String warning = "";
-
-        // The robot is set up with the turret straight ahead, so that is where it starts.
-        private double commanded;
-        private double estimate;
-        private long lastNanos;
-        private int outOfReach;
-
-        Turret(Servo one, Servo two) {
-            if (one == null && two == null) {
-                throw new IllegalArgumentException(SERVO_1_NAME + " and " + SERVO_2_NAME + " are not in the robot config");
-            }
-            if (!Double.isFinite(TURRET_DEGREES_PER_SERVO_SWEEP) || TURRET_DEGREES_PER_SERVO_SWEEP <= 0) {
-                throw new IllegalArgumentException("TURRET_DEGREES_PER_SERVO_SWEEP must be positive and finite");
-            }
-            continuous = null;
-            servos = new Servo[] {one, two};
-            double left = LEFT_LIMIT_DEGREES;
-            double right = RIGHT_LIMIT_DEGREES;
-            for (int i = 0; i < 2; i++) {
-                if (servos[i] == null) continue;
-                if (servos[i] instanceof PwmControl) {
-                    // Axons use 500 to 2500 microseconds for their full range.
-                    ((PwmControl) servos[i]).setPwmRange(new PwmControl.PwmRange(500, 2500));
-                }
-                // How far this servo can go each way before it runs out of positions (0 to 1).
-                double roomUp = (1 - straight[i]) * TURRET_DEGREES_PER_SERVO_SWEEP;
-                double roomDown = straight[i] * TURRET_DEGREES_PER_SERVO_SWEEP;
-                left = Math.min(left, leftSign[i] > 0 ? roomUp : roomDown);
-                right = Math.max(right, leftSign[i] > 0 ? -roomDown : -roomUp);
-            }
-            leftLimit = Math.max(0, left);
-            rightLimit = Math.min(0, right);
-            if (leftLimit < LEFT_LIMIT_DEGREES || rightLimit > RIGHT_LIMIT_DEGREES) {
-                warning = String.format("TURRET: the servos only reach %.0f left / %.0f right"
-                        + " (check TURRET_DEGREES_PER_SERVO_SWEEP and the straight-ahead positions)", leftLimit, -rightLimit);
-            }
-            if (one == null || two == null) {
-                warning += (warning.isEmpty() ? "" : "\n") + "TURRET: only " + (one == null ? SERVO_2_NAME : SERVO_1_NAME)
-                        + " found, running on one servo";
-            }
-        }
-
-        Turret(ContinuousTurret continuous) {
-            this.continuous = continuous;
-            servos = null;
-            leftLimit = ContinuousTurret.LEFT_DEGREES;
-            rightLimit = ContinuousTurret.RIGHT_DEGREES;
-        }
-
-        void start() {
-            if (continuous == null) return;
-            estimate = continuous.start();
-            if (Double.isFinite(estimate)) commanded = estimate;
-        }
-
-        void stop() {
-            if (continuous != null) continuous.finish();
-        }
-
-        String fault() {
-            return continuous == null ? null : continuous.fault();
-        }
-
-        /** What the angle reader needs before the turret can start. */
-        String status() {
-            return continuous == null ? null : continuous.status();
-        }
-
-        /** Stick-driven: the turret follows the driver instead of holding a target. */
-        void drive(double stick, long now) {
-            continuous.drive(stick, now);
-            estimate = continuous.angle();
-        }
-
-        /** Points the turret at this angle, or as close as its limits and top speed allow. */
-        void aim(double wantedDegrees, long now) {
-            if (continuous != null) {
-                commanded = reachable(wantedDegrees);
-                continuous.aim(commanded, now);
-                estimate = continuous.angle();
-                return;
-            }
-            double dt = lastNanos == 0 ? 0 : Math.min(0.1, (now - lastNanos) / 1e9);
-            lastNanos = now;
-            double goal = reachable(wantedDegrees);
-            double step = MAX_SERVO_SWEEPS_PER_SECOND * TURRET_DEGREES_PER_SERVO_SWEEP * dt;
-            // The very first call (dt 0) sends straight ahead, and it turns from there like any
-            // other move. Jumping to the goal would show LOCKED before the servos had moved.
-            commanded += Math.max(-step, Math.min(step, goal - commanded));
-            write(commanded, now);
-            estimate += (commanded - estimate) * (1 - Math.exp(-dt / TURRET_LAG_SECONDS));
-        }
-
-        /**
-         * The wanted angle if the turret can get there. If not, the nearer limit going the
-         * short way round, and outOfReach says which way the robot should turn (+1 = left).
-         */
-        private double reachable(double wanted) {
-            double w = wrapDegrees(wanted);
-            if (w <= leftLimit && w >= rightLimit) {
-                outOfReach = 0;
-                return w;
-            }
-            double pastLeft = positiveDegrees(w - leftLimit);
-            double pastRight = positiveDegrees(rightLimit - w);
-            // With the hive right behind the robot both limits are about as far, and without
-            // this the turret would swing from one end to the other as the hive crosses over.
-            boolean onLeftNow = outOfReach > 0 || (outOfReach == 0 && commanded >= (leftLimit + rightLimit) / 2);
-            boolean goLeft = onLeftNow ? pastLeft <= pastRight + SWAP_SIDES_DEGREES : pastLeft + SWAP_SIDES_DEGREES < pastRight;
-            outOfReach = goLeft ? 1 : -1;
-            return goLeft ? leftLimit : rightLimit;
-        }
-
-        private void write(double degrees, long now) {
-            for (int i = 0; i < 2; i++) {
-                if (servos[i] == null) continue;
-                double position = straight[i] + leftSign[i] * degrees / TURRET_DEGREES_PER_SERVO_SWEEP;
-                position = Math.max(0, Math.min(1, position));
-                if (Math.abs(position - written[i]) >= WRITE_THRESHOLD || Double.isNaN(written[i])
-                        || now - writtenNanos[i] >= RESEND_NANOS) {
-                    servos[i].setPosition(position);
-                    written[i] = position;
-                    writtenNanos[i] = now;
-                }
-            }
-        }
-
-        double commanded() {
-            return commanded;
-        }
-
-        /** Where the turret probably is right now (the command, a servo delay late). */
-        double estimate() {
-            return estimate;
-        }
-
-        /** 0 = the last aim was reachable, +1 = it was further left than the turret goes, -1 = further right. */
-        int outOfReach() {
-            return outOfReach;
-        }
-
-        double leftLimit() {
-            return leftLimit;
-        }
-
-        double rightLimit() {
-            return rightLimit;
-        }
-
-        String warning() {
-            return warning;
-        }
-
-        String describe() {
-            if (continuous != null) {
-                return String.format("1 CR servo with angle feedback, reach %.0f left / %.0f right",
-                        leftLimit, -rightLimit);
-            }
-            return String.format("%s, straight ahead = %.3f / %.3f, reach %.0f left / %.0f right",
-                    servos[0] != null && servos[1] != null ? "2 servos" : "1 servo",
-                    straight[0], straight[1], leftLimit, -rightLimit);
-        }
-
-        static double wrapDegrees(double degrees) {
-            return Math.toDegrees(AngleUnit.normalizeRadians(Math.toRadians(degrees)));
-        }
-
-        /** 0 up to 360. */
-        private static double positiveDegrees(double degrees) {
-            double d = degrees % 360;
-            return d < 0 ? d + 360 : d;
-        }
     }
 
     // ===================================================================== where the hive is
@@ -1034,8 +770,10 @@ public class MainTurretTeleOp extends OpMode {
         }
 
         void notePose(long nanos, double robotX, double robotY, double heading) {
+            if (!Double.isFinite(robotX) || !Double.isFinite(robotY) || !Double.isFinite(heading)) return;
             if (count > 0) {
                 int last = (next - 1 + HISTORY) % HISTORY;
+                if (nanos <= poseNanos[last]) return;
                 odometer += Math.hypot(robotX - poseX[last], robotY - poseY[last]);
             }
             poseNanos[next] = nanos;
@@ -1054,7 +792,8 @@ public class MainTurretTeleOp extends OpMode {
          */
         void onPicture(long takenNanos, double bearing, double distance, int tags, double trust, int targetCell,
                        boolean downCell) {
-            if (count == 0 || downCell || !Double.isFinite(bearing)) return;
+            if (count == 0 || downCell || !Double.isFinite(bearing) || !(trust > 0)
+                    || !Double.isFinite(trust) || (known && takenNanos <= lastPictureNanos)) return;
             if (targetCell != cell) {
                 // The hive tipped, or this is the first sighting.
                 forgetSpot();

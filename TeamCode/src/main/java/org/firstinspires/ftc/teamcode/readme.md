@@ -4,7 +4,7 @@ Everything our robot runs in a match is in this folder. This page says how to dr
 
 It builds and passes the desktop tests and the simulator. **The camera aim, the one-button shot speed and the new flywheel control have not been proven on the real robot yet.** Do the checklist in "Before a comp".
 
-There are two match teleops. **MAIN TELEOP** is for the robot with the fixed shooter. **MAIN TURRET TELEOP** is for the turret robot: see "Turret robot" below. **The turret teleop has never run on a robot**, so do its setup list before driving it.
+There are two match teleops. **MAIN TELEOP** is for the robot with the fixed shooter. **MAIN TURRET TELEOP** is for the turret robot: see "Turret robot" below. Verify the configured mode and travel before the first run after any change.
 
 ## Controls
 
@@ -35,7 +35,7 @@ Before START, on either gamepad: **X = blue alliance, B = red alliance**. After 
 
 ## Turret robot (MAIN TURRET TELEOP)
 
-The shooter sits on a turret turned by two geared Axon MINI MK2 servos. The turret aims left and right, the hood sets the launch angle, and the flywheel speed follows the distance to the hive once a few shots have been saved (see "Shot speed by distance"). The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
+The shooter sits on a turret turned by one geared Axon MINI MK2. The turret aims left and right, the hood sets the launch angle, and the flywheel speed follows the distance to the hive once a few shots have been saved (see "Shot speed by distance"). The turret points itself at our hive, so nobody has to turn the robot to shoot. A gate servo in front of the flywheels holds the pollen until you shoot.
 
 | Gamepad 1 (mechanisms) | Does |
 |---|---|
@@ -43,7 +43,7 @@ The shooter sits on a turret turned by two geared Axon MINI MK2 servos. The turr
 | LEFT TRIGGER | Spit everything out (intake, index and shooter backwards, gate open) |
 | RIGHT BUMPER (hold) | Spin up the shooter |
 | LEFT BUMPER (hold) | Shoot: the gate opens and the intake and index push pollen into the wheels |
-| Y | Turret AUTO / MANUAL. It starts in AUTO. Two buzzes = AUTO, one = MANUAL |
+| Y | Turret AUTO / MANUAL. It starts in MANUAL. Two buzzes = AUTO, one = MANUAL |
 | RIGHT STICK left / right | AUTO: nudge the aim left / right (up to 10 degrees, kept for the rest of the match). MANUAL: turn the turret |
 | RIGHT STICK click | AUTO: nudge back to 0. MANUAL: turret straight ahead |
 | BACK, D-PAD, X | Shooter menu, same as MAIN TELEOP, plus a "Shot here" line (see below) |
@@ -68,45 +68,22 @@ At the start of teleop it needs to see the hive once. If the TURRET line says "w
 
 The TURRET line says LOCKED (within 2 degrees), "turning, N deg to go", or OUT OF REACH, and in brackets where the aim came from (camera / odometry and how long ago the camera saw the hive / camera + gyro, no x/y / camera only, no gyro) and how far the hive is. "(guess)" after the distance means it has not measured it yet: one tag in view gives no distance, so until it sees two tags or the robot has moved a bit it assumes 80 inches. The direction is still right.
 
-### Turret setup (do once, in this order)
+### Turret setup
 
-The robot runs the continuous-rotation turret now, so for the setup in use see **Continuous-rotation Axons** below. These steps are the older two-positional-servo wiring, which the code falls back to only when the turret servos are configured as normal Servos.
+This version uses a single geared Axon MINI MK2 named `turretServo1` and its analog feedback on `turretAngle0`. Channel 1 is optional and only displayed. A second configured turret servo blocks startup until the pair is calibrated. The gate remains `gate_servo`. The chassis-mounted camera and Pinpoint offsets still need to match the robot.
 
-1. **Robot config.** Add `turretServo1` and `turretServo2` as positional Servo entries and check the feed gate is named `gate_servo`. If powering the Axons directly from a REV hub, use separate port pairs and lower their power limits in the programmer. An Axon MINI MK2's rated stall current exceeds the hub's 2 A per pair. [Axon wiring and power guidance](https://docs.axon-robotics.com/servos/quickstart) · [REV Control Hub specs](https://docs.revrobotics.com/duo-control/control-system-overview/control-hub-basics)
-2. **Axon programmer.** Verify both MINI MK2s are in positional Servo Mode and have matching travel settings. The code sends pulses from 500 to 2500 microseconds. The resulting turret travel depends on both the servo settings and the gears. [MINI MK2 specs](https://docs.axon-robotics.com/servos/mini)
-3. **Mesh at straight ahead.** With the gears unmeshed and the Limelight facing away from the hive, INIT and START to centre the servo at 0.5. Stop and power off before fitting the gear with the turret straight ahead.
-4. **Direction, one servo at a time.** Power down before swapping which servo is connected. With the Limelight facing away from the hive, START, press Y for MANUAL and gently push the right stick RIGHT. If the turret turns left, flip that servo's sign in `Turret.leftSign`. Repeat for the other servo.
-5. **Measure turret travel.** With one servo powered at a time, command a small move from straight ahead in MANUAL. Measure the actual turret move and compare it to the commanded "Turret angle" on the Driver Station. Multiply `TURRET_DEGREES_PER_SERVO_SWEEP` by the measured angle divided by the displayed angle, using their magnitudes. For example, 10 degrees measured against 20 displayed would turn 350 into 175. Check that both servos give the same movement before connecting them together.
-6. **Set limits.** Set `LEFT_LIMIT_DEGREES` and `RIGHT_LIMIT_DEGREES` inside the measured clearance of the turret and its wires. The right limit is negative.
-7. **Run both together.** Start at centre. If the servos hum or warm up while holding, stop and check the gear mesh, the signs and the straight-ahead positions in `Turret.straight`. The second centre can be trimmed in 0.005 steps.
-8. **Measure** the turret and camera offsets from the Pinpoint's tracking point. Put the turret offsets in `TURRET_FORWARD_INCHES` and `TURRET_LEFT_INCHES`, and the camera offsets in the first two arguments to `new HiveSpot(...)`. A few inches matter close to the hive.
-9. **Odometry.** The turret teleop sets up the Pinpoint's pods from the Pedro settings, so the Pedro localizer tuning has to be right. Check: see the hive, turn away, drive around; the TURRET line should say "odometry" and stay LOCKED.
-10. **The gate.** Set `GATE_SHUT` and `GATE_OPEN` in `Shared/IntakeAndIndex.java` (0.5 and 0.2 now are guesses). A REV Smart Robot Servo does about 270 degrees over its range out of the box, so 0.3 apart is about 80 degrees.
+| Axon firmware | Driver Station type | Calibration |
+|---|---|---|
+| Servo Mode | Servo | The current straight-ahead command is 1260 µs. Verify it after any change to the gears, centre or firmware. |
+| Continuous Rotation | Continuous Rotation Servo | Requires a measured stop pulse and direction in `FIRST/turret_cr.properties` on the Control Hub. Missing or invalid settings keep the turret off. |
 
-The turret settings are in `FinalTeleOp/MainTurretTeleOp.java`. The gate settings are in `Shared/IntakeAndIndex.java`.
+The Hub configuration selects how the code commands the servo. Only the [Axon Programmer MK2](https://docs.axon-robotics.com/servos/programmer) changes the firmware. Confirm the installed mode before enabling the robot. For CR, verify the neutral pulse and direction with the drive uncoupled. The properties file contains two lines, `neutralUs` equal to the measured stop pulse in microseconds and `leftSign` equal to 1 if positive power moves the turret left or -1 otherwise. Recheck after a firmware or hardware change. Remove stale profiles. Never assume the positional centre will stop CR motion.
 
-If it is wrong on the robot:
+**Before first use** verify cable and gear clearance with power off. The prior three voltage references are 0.404 V right, 1.222 V forward, and 2.029 V left, treated as −90°, 0°, and +90°. Check these against actual turret angles after gearing. The software uses the inner ±85° with a slowdown near each end. Reduce the limits in TurretMotion if wires, mechanics or feedback restrict travel. Continuous servo rotation alone cannot establish an unlimited turret angle.
 
-| Problem | Change |
-|---|---|
-| Turret turns the wrong way | Check both signs in `Turret.leftSign` |
-| Servos hum or get hot while still | Check the second position in `Turret.straight` and both signs in `Turret.leftSign` |
-| Always a bit left or right | `TURRET_AIM_OFFSET_DEGREES` (+ aims further right) |
-| Falls behind the hive while the robot spins | raise `TURRET_LAG_SECONDS` (try 0.08) |
-| Swings past the hive and back | lower `TURRET_LAG_SECONDS` (try 0.03) |
-| A hub resets when the turret swings | Check servo power and port pairs. Lower `MAX_SERVO_SWEEPS_PER_SECOND` to slow large moves |
-| Pollen jam at the gate while loading | lower `INDEX_LOAD_POWER` in `Shared/IntakeAndIndex.java` |
-| The gate gets stuck half open on a pollen when you shoot | raise `GATE_SWING_SECONDS` in `Shared/IntakeAndIndex.java` (try 0.25) |
+Start straight ahead with hands clear. INIT sends no movement command. The injector can leave the analog output unpowered until START. START sends the positional centre or the verified CR neutral, then waits for stable feedback. Start in MANUAL. Check small movements in both directions before exploring farther. Release the stick to hold the positional command or stop CR power. Click to centre. Y selects AUTO. Test camera loss, a return to MANUAL and STOP before match use.
 
-### Continuous-rotation Axons
-
-The CR setup uses `turretServo1` and the measured angle reader `turretAngle0`. The current controller stays inside the measured range, 85 degrees to either side. Gamepad 1 Y switches AUTO and MANUAL. In MANUAL the right stick turns the turret, releasing it stops the motion, and clicking it centres the turret.
-
-During INIT the Driver Station shows the raw analog readings. The controller waits for a settled angle after START. A sudden jump, out-of-range reading, stall, or movement opposite the command stops the servo until the OpMode is restarted. Open **Utility OpModes → Turret Analog Check** to see the raw readings with the turret outputs idle.
-
-On the REV Analog 0–1 connector, blue is signal 0 and white is signal 1. Black is ground and red is sensor power on the standard cable. Check the pinout for the reader and any adapter. [REV analog wiring](https://docs.revrobotics.com/duo-control/sensors/analog)
-
-Full-circle aiming needs a verified full turn of feedback, correct wrap detection, and a wiring path that clears repeated rotations.
+**Telemetry and logs** show the mode, raw voltage, measured angle and fault reason. On a fault press STOP and investigate the reported condition before restarting. Match data is logged to `FIRST/turret_log.csv`. LOCKED requires stable measured alignment for 100 ms. Loss of a usable target ends active tracking. The odometry map can keep the target available after the hive leaves the camera view.
 
 ### The gate
 
@@ -297,7 +274,9 @@ teamcode/
 
   FinalTeleOp/
     MainTeleOp          the match teleop: wires gamepads to mechanisms
-    MainTurretTeleOp    the match teleop for the turret robot (the turret code is in this file)
+    MainTurretTeleOp    match controls and hive tracking
+    TurretAxis          Axon hardware, calibration and logging
+    TurretMotion        angle feedback and travel control
     FinalMechanisms/
       MecanumDriveFinal   field-centric drive
       Shooter             gamepad 1 shooter buttons + the D-PAD menu for speed and PID
@@ -363,10 +342,8 @@ Use `Shared/` for mechanism settings used by both match modes, `FinalTeleOp/` fo
 | only the DOWN cell in view | The camera can't see the up cell's tags. You may be at the wrong end of the field for this cell |
 | AIM: only sees tags ... | The camera sees tags, but not our hive's. Wrong alliance, or facing the wrong hive |
 | camera not answering | Limelight unplugged or still starting (about 20 s after power on) |
-| TURRET OFF | Turret teleop: neither turret servo is in the robot config. Everything else works |
+| TURRET OFF | Turret teleop: check the reported reason, configured type, feedback and calibration |
 | CAMERA OFF (turret: Y for MANUAL ...) | Turret teleop with no Limelight in the config: the turret can't find the hive by itself. Aim it with the right stick in MANUAL |
-| TURRET: only turretServo1 found, running on one servo | One turret servo is missing from the config or unplugged. It still aims, with half the strength |
-| TURRET: the servos only reach N left / N right | A straight-ahead position is too close to the end of a servo's range for the limits. Check `TURRET_DEGREES_PER_SERVO_SWEEP` and the positions in `Turret.straight` |
 | TURRET: no x/y from the Pinpoint | An odometry pod is missing. The turret follows the camera and the gyro only (see "Turret robot") |
 | TURRET: AUTO, waiting for the hive | It has not seen the hive since START. Point the robot at it once |
 | TURRET: HIVE OUT OF REACH: driver, turn the robot LEFT | The hive is past the turret's limit. Turn the robot that way, or hold LEFT TRIGGER on gamepad 2 |
@@ -401,8 +378,8 @@ For live odometry readings while you push or turn the robot by hand, use the Pos
 | Teleop backup speeds (1500 / 900) | top of `Shooter.java` |
 | Flywheel direction, smoothness, "ready" tolerance | top of `Shared/FlywheelControl.java` |
 | Intake / index / outtake power, gate positions | top of `Shared/IntakeAndIndex.java` |
-| Turret range, limits, aim offset and maximum nudge | top of `MainTurretTeleOp.java` |
-| Turret servo centres and directions | `Turret.straight` and `Turret.leftSign` in `MainTurretTeleOp.java` |
+| Turret aim offset and maximum nudge | top of `MainTurretTeleOp.java` |
+| Travel and calibration | `TurretMotion.java` and the CR properties described above |
 | Turret shot speed curve (rise to the cell, launch angle) | top of `Shared/ShotTable.java` |
 | Auto aim | top of `Shared/HiveAim.java` |
 | Battery limits | top of `Shared/Battery.java` |
