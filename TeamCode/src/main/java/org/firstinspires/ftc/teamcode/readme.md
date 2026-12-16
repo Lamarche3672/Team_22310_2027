@@ -70,6 +70,8 @@ The TURRET line says LOCKED (within 2 degrees), "turning, N deg to go", or OUT O
 
 ### Turret setup (do once, in this order)
 
+The robot runs the continuous-rotation turret now, so for the setup in use see **Continuous-rotation Axons** below. These steps are the older two-positional-servo wiring, which the code falls back to only when the turret servos are configured as normal Servos.
+
 1. **Robot config.** Add `turretServo1` and `turretServo2` as positional Servo entries and check the feed gate is named `gate_servo`. If powering the Axons directly from a REV hub, use separate port pairs and lower their power limits in the programmer. An Axon MINI MK2's rated stall current exceeds the hub's 2 A per pair. [Axon wiring and power guidance](https://docs.axon-robotics.com/servos/quickstart) · [REV Control Hub specs](https://docs.revrobotics.com/duo-control/control-system-overview/control-hub-basics)
 2. **Axon programmer.** Verify both MINI MK2s are in positional Servo Mode and have matching travel settings. The code sends pulses from 500 to 2500 microseconds. The resulting turret travel depends on both the servo settings and the gears. [MINI MK2 specs](https://docs.axon-robotics.com/servos/mini)
 3. **Mesh at straight ahead.** With the gears unmeshed and the Limelight facing away from the hive, INIT and START to centre the servo at 0.5. Stop and power off before fitting the gear with the turret straight ahead.
@@ -95,6 +97,17 @@ If it is wrong on the robot:
 | A hub resets when the turret swings | Check servo power and port pairs. Lower `MAX_SERVO_SWEEPS_PER_SECOND` to slow large moves |
 | Pollen jam at the gate while loading | lower `INDEX_LOAD_POWER` in `Shared/IntakeAndIndex.java` |
 | The gate gets stuck half open on a pollen when you shoot | raise `GATE_SWING_SECONDS` in `Shared/IntakeAndIndex.java` (try 0.25) |
+
+### Continuous-rotation Axons
+
+MAIN TURRET TELEOP supports one CR servo with two absolute angle readers and measured travel limits. This setup is disabled until those measurements and the servo direction are entered in `FinalTeleOp/ContinuousTurret.java`.
+
+1. In the Driver Station, configure the Axon as **Continuous Rotation Servo** under the name `turretServo1`. This setup uses that one servo, so no `turretServo2` entry is needed. The Expansion Hub port number still follows the signal lead into the goBILDA injector. The injector's XT30 connection supplies the servo power.
+2. Add two **Analog Input** entries on the hub with the readers plugged into analog 0–1. Name the blue signal on channel 0 `turretAngle0` and the white signal on channel 1 `turretAngle1`. Each reading must uniquely identify the turret angle throughout that swing without wrapping.
+3. With servo motion disabled and the angle readers powered, INIT and read **Turret analog 0 (V)** and **Turret analog 1 (V)** at straight ahead and at both measured safe travel limits. Measure those angles in degrees and leave clearance for the wires, gears and coasting. Enter both sets of voltages in the CR calibration.
+4. Use the MK2 programmer with the servo disengaged to verify its firmware mode and neutral, then power it and see which way the turret turns. Enter its left power sign in `ContinuousTurret.SERVO_LEFT_SIGN` before running.
+
+The CR controller starts at the measured angle. It stops the servo and shows a fault if either input loses valid feedback, if the readings disagree, or if it commands movement without seeing the expected motion. After fixing the fault, STOP and INIT again.
 
 ### The gate
 

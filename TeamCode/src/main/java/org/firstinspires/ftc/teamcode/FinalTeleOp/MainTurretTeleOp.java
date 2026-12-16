@@ -26,6 +26,8 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.AnalogInput;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
@@ -50,11 +52,14 @@ import java.util.OptionalDouble;
  * turn the robot to shoot; and the intake and index always run together, with a gate in front
  * of the flywheels that holds the pollen until LEFT BUMPER (see Shared/IntakeAndIndex).
  *
- * Two Axon MINI MK2 servos drive the turret through gears. Both get the same target turret
- * angle, converted to servo positions using the measured turret travel. The hood sets the
- * launch angle, and this teleop adjusts flywheel speed for the distance to
- * the hive (Shared/ShotTable). The drive team teaches it with a few real shots on the shooter
- * menu's "Shot here" line. Until they have, it uses the set speed.
+ * The turret is one Axon MINI MK2 in continuous rotation mode, positioned by two absolute
+ * angle readers (FinalTeleOp/ContinuousTurret, see the readme). Until its measurements are
+ * entered there, INIT reports the turret off rather than moving it blind. Configured as normal
+ * servos instead, turretServo1 and turretServo2 drive it as a pair of positional servos that
+ * both get the same target turret angle, converted to servo positions using the measured
+ * turret travel. The hood sets the launch angle, and this teleop adjusts flywheel speed for
+ * the distance to the hive (Shared/ShotTable). The drive team teaches it with a few real shots
+ * on the shooter menu's "Shot here" line. Until they have, it uses the set speed.
  *
  * Where to point it, best first:
  *   1. The Limelight (fixed to the chassis, looking out the front). Whenever it sees our hive,
@@ -80,7 +85,11 @@ public class MainTurretTeleOp extends OpMode {
     // ======================= TURRET SETUP: check these on the robot =======================
 
     // The two Servo entries in the robot config. Put them on different pairs of servo ports.
+    // The continuous-rotation setup (see the readme) uses turretServo1 alone, configured as a
+    // Continuous Rotation Servo; turretServo1 is only for this two-servo positional fallback.
     static final String SERVO_1_NAME = "turretServo1";
+    static final String CR_ANGLE_0_NAME = "turretAngle0";
+    static final String CR_ANGLE_1_NAME = "turretAngle1";
     static final String SERVO_2_NAME = "turretServo2";
 
     /**
@@ -137,6 +146,8 @@ public class MainTurretTeleOp extends OpMode {
     private final Shooter shooter = new Shooter();
     private final HiveAim aim = new HiveAim();
     private Turret turret;
+    private AnalogInput turretAngle0;
+    private AnalogInput turretAngle1;
     // Camera forward offset, camera left offset, and guessed range before a measurement, in inches.
     private final HiveSpot hive = new HiveSpot(0, 0, 80);
 
@@ -223,8 +234,16 @@ public class MainTurretTeleOp extends OpMode {
         }
 
         try {
-            turret = new Turret(hardwareMap.tryGet(Servo.class, SERVO_1_NAME),
-                    hardwareMap.tryGet(Servo.class, SERVO_2_NAME));
+            // The CR turret runs on turretServo1 alone, with the two angle readers as feedback.
+            CRServo continuous = hardwareMap.tryGet(CRServo.class, SERVO_1_NAME);
+            if (continuous != null) {
+                turretAngle0 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_0_NAME);
+                turretAngle1 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_1_NAME);
+                turret = new Turret(new ContinuousTurret(continuous, turretAngle0, null)); // one reader only; turretAngle1 stays out until it has its own numbers
+            } else {
+                turret = new Turret(hardwareMap.tryGet(Servo.class, SERVO_1_NAME),
+                        hardwareMap.tryGet(Servo.class, SERVO_2_NAME));
+            }
             if (!turret.warning().isEmpty()) problems += turret.warning() + "\n";
         } catch (RuntimeException e) {
             problems += "TURRET OFF: " + e.getMessage() + "\n";
@@ -286,6 +305,12 @@ public class MainTurretTeleOp extends OpMode {
         if (turret != null) {
             telemetry.addLine("Turret: " + turret.describe() + ". It does not move until START.");
         }
+        if (turretAngle0 != null) {
+            telemetry.addData("Turret analog 0 (V)", "%.3f", ContinuousTurret.voltage(turretAngle0));
+        }
+        if (turretAngle1 != null) {
+            telemetry.addData("Turret analog 1 (V)", "%.3f", ContinuousTurret.voltage(turretAngle1));
+        }
         addDriveTelemetry();
         telemetry.update();
     }
@@ -304,6 +329,10 @@ public class MainTurretTeleOp extends OpMode {
 
     @Override
     public void start() {
+        if (turret != null) {
+            turret.start();
+            manualDegrees = turret.commanded();
+        }
         // Tell the driver straight away if field-centric is not available.
         if (!drive.isFieldRelative()) {
             gamepad2.rumble(800);
@@ -357,7 +386,8 @@ public class MainTurretTeleOp extends OpMode {
         // turret back in the middle of its travel. In MANUAL it is the shooter, at whatever
         // angle the turret was left at, that gets pointed at the hive.
         boolean aiming = gamepad2.left_trigger > TRIGGER_HELD;
-        double shooterOffset = turret != null && !turretAuto ? Math.toRadians(turret.estimate()) : 0;
+        double shooterOffset = turret != null && !turretAuto && Double.isFinite(turret.estimate())
+                ? Math.toRadians(turret.estimate()) : 0;
         double aimPower = Double.NaN;
         // While the up cell is out of view, the map accounts for driving since the last picture.
         boolean cameraOnTarget = aimOk && aim.seesHive() && aim.hasAim() && !aim.aimingAtDownCell();
@@ -612,8 +642,13 @@ public class MainTurretTeleOp extends OpMode {
         }
         wasOutOfReach = outOfReach;
 
-        telemetry.addData("TURRET",
-                turretStatus(tracking ? hiveTurretDegrees(0, now) : Double.NaN, outOfReach, now));
+        String fault = turret.fault();
+        telemetry.addData("TURRET", fault == null
+                ? turretStatus(tracking ? hiveTurretDegrees(0, now) : Double.NaN, outOfReach, now)
+                : "OFF: " + fault);
+        if (turretAngle0 != null && Double.isFinite(turret.estimate())) {
+            telemetry.addData("Measured turret angle", describeAngle(turret.estimate()));
+        }
         telemetry.addData("Turret angle", "%s%s", describeAngle(turret.commanded()),
                 tracking ? String.format(", nudge %.1f %s (right stick)", Math.abs(nudgeDegrees),
                         nudgeDegrees >= 0 ? "right" : "left") : "");
@@ -669,6 +704,7 @@ public class MainTurretTeleOp extends OpMode {
 
     @Override
     public void stop() {
+        if (turret != null) turret.stop();
         //----------PLAYER ONE-------------
 
         if (intakeIndex != null) intakeIndex.stop();
@@ -700,6 +736,7 @@ public class MainTurretTeleOp extends OpMode {
         private static final double SWAP_SIDES_DEGREES = 15;
 
         private final Servo[] servos;
+        private final ContinuousTurret continuous;
         // Straight-ahead positions in turretServo1, turretServo2 order.
         private final double[] straight = {0.5, 0.5};
         // In the same order, +1 means the servo position increases when the turret turns left.
@@ -723,6 +760,7 @@ public class MainTurretTeleOp extends OpMode {
             if (!Double.isFinite(TURRET_DEGREES_PER_SERVO_SWEEP) || TURRET_DEGREES_PER_SERVO_SWEEP <= 0) {
                 throw new IllegalArgumentException("TURRET_DEGREES_PER_SERVO_SWEEP must be positive and finite");
             }
+            continuous = null;
             servos = new Servo[] {one, two};
             double left = LEFT_LIMIT_DEGREES;
             double right = RIGHT_LIMIT_DEGREES;
@@ -750,8 +788,35 @@ public class MainTurretTeleOp extends OpMode {
             }
         }
 
+        Turret(ContinuousTurret continuous) {
+            this.continuous = continuous;
+            servos = null;
+            leftLimit = ContinuousTurret.LEFT_DEGREES;
+            rightLimit = ContinuousTurret.RIGHT_DEGREES;
+        }
+
+        void start() {
+            if (continuous == null) return;
+            estimate = continuous.start();
+            if (Double.isFinite(estimate)) commanded = estimate;
+        }
+
+        void stop() {
+            if (continuous != null) continuous.stop();
+        }
+
+        String fault() {
+            return continuous == null ? null : continuous.fault();
+        }
+
         /** Points the turret at this angle, or as close as its limits and top speed allow. */
         void aim(double wantedDegrees, long now) {
+            if (continuous != null) {
+                commanded = reachable(wantedDegrees);
+                continuous.aim(commanded, now);
+                estimate = continuous.angle();
+                return;
+            }
             double dt = lastNanos == 0 ? 0 : Math.min(0.1, (now - lastNanos) / 1e9);
             lastNanos = now;
             double goal = reachable(wantedDegrees);
@@ -824,6 +889,10 @@ public class MainTurretTeleOp extends OpMode {
         }
 
         String describe() {
+            if (continuous != null) {
+                return String.format("1 CR servo with angle feedback, reach %.0f left / %.0f right",
+                        leftLimit, -rightLimit);
+            }
             return String.format("%s, straight ahead = %.3f / %.3f, reach %.0f left / %.0f right",
                     servos[0] != null && servos[1] != null ? "2 servos" : "1 servo",
                     straight[0], straight[1], leftLimit, -rightLimit);
