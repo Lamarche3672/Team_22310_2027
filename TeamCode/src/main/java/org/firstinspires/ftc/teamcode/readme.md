@@ -100,14 +100,13 @@ If it is wrong on the robot:
 
 ### Continuous-rotation Axons
 
-MAIN TURRET TELEOP supports one CR servo with two absolute angle readers and measured travel limits. This setup is disabled until those measurements and the servo direction are entered in `FinalTeleOp/ContinuousTurret.java`.
+The CR setup uses `turretServo1` and the measured angle reader `turretAngle0`. The current controller stays inside the measured range, 85 degrees to either side. Gamepad 1 Y switches AUTO and MANUAL. In MANUAL the right stick turns the turret, releasing it stops the motion, and clicking it centres the turret.
 
-1. In the Driver Station, configure the Axon as **Continuous Rotation Servo** under the name `turretServo1`. This setup uses that one servo, so no `turretServo2` entry is needed. The Expansion Hub port number still follows the signal lead into the goBILDA injector. The injector's XT30 connection supplies the servo power.
-2. Add two **Analog Input** entries on the hub with the readers plugged into analog 0–1. Name the blue signal on channel 0 `turretAngle0` and the white signal on channel 1 `turretAngle1`. Each reading must uniquely identify the turret angle throughout that swing without wrapping.
-3. With servo motion disabled and the angle readers powered, INIT and read **Turret analog 0 (V)** and **Turret analog 1 (V)** at straight ahead and at both measured safe travel limits. Measure those angles in degrees and leave clearance for the wires, gears and coasting. Enter both sets of voltages in the CR calibration.
-4. Use the MK2 programmer with the servo disengaged to verify its firmware mode and neutral, then power it and see which way the turret turns. Enter its left power sign in `ContinuousTurret.SERVO_LEFT_SIGN` before running.
+During INIT the Driver Station shows the raw analog readings. The controller waits for a settled angle after START. A sudden jump, out-of-range reading, stall, or movement opposite the command stops the servo until the OpMode is restarted. Open **Utility OpModes → Turret Analog Check** to see the raw readings with the turret outputs idle.
 
-The CR controller starts at the measured angle. It stops the servo and shows a fault if either input loses valid feedback, if the readings disagree, or if it commands movement without seeing the expected motion. After fixing the fault, STOP and INIT again.
+On the REV Analog 0–1 connector, blue is signal 0 and white is signal 1. Black is ground and red is sensor power on the standard cable. Check the pinout for the reader and any adapter. [REV analog wiring](https://docs.revrobotics.com/duo-control/sensors/analog)
+
+Full-circle aiming needs a verified full turn of feedback, correct wrap detection, and a wiring path that clears repeated rotations.
 
 ### The gate
 

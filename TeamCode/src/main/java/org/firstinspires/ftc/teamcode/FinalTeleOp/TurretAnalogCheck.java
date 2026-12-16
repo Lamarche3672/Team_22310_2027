@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.FinalTeleOp;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.eventloop.opmode.Utility;
 import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 
@@ -15,7 +15,7 @@ import java.io.IOException;
  * writes the same line to /sdcard/FIRST/turret_analog_check.txt so it can be read
  * over USB without a Driver Station. Stop the OpMode to end logging.
  */
-@TeleOp(name = "TURRET ANALOG CHECK", group = "TeamCode")
+@Utility(name = "Turret Analog Check", description = "Read the turret angle inputs with outputs idle")
 public class TurretAnalogCheck extends LinearOpMode {
     private static final String OUT_PATH = "/storage/emulated/0/FIRST/turret_analog_check.txt";
 

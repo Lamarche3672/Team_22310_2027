@@ -176,6 +176,7 @@ public class MainTurretTeleOp extends OpMode {
 
     // Turret state from one loop to the next.
     private boolean turretAuto = true;
+    private boolean crCentering;
     private boolean yWasDown;
     private boolean stickButtonWasDown;
     private double nudgeDegrees;
@@ -234,12 +235,12 @@ public class MainTurretTeleOp extends OpMode {
         }
 
         try {
-            // The CR turret runs on turretServo1 alone, with the two angle readers as feedback.
+            // The CR turret uses turretServo1 and turretAngle0 for control.
             CRServo continuous = hardwareMap.tryGet(CRServo.class, SERVO_1_NAME);
             if (continuous != null) {
                 turretAngle0 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_0_NAME);
                 turretAngle1 = hardwareMap.tryGet(AnalogInput.class, CR_ANGLE_1_NAME);
-                turret = new Turret(new ContinuousTurret(continuous, turretAngle0, null)); // one reader only; turretAngle1 stays out until it has its own numbers
+                turret = new Turret(new ContinuousTurret(continuous, turretAngle0));
             } else {
                 turret = new Turret(hardwareMap.tryGet(Servo.class, SERVO_1_NAME),
                         hardwareMap.tryGet(Servo.class, SERVO_2_NAME));
@@ -595,6 +596,7 @@ public class MainTurretTeleOp extends OpMode {
         boolean y = gamepad1.y && !gamepad1.start;
         if (y && !yWasDown) {
             turretAuto = !turretAuto;
+            crCentering = false;
             // Two blips = AUTO, one = MANUAL, so the operator knows without looking.
             gamepad1.rumbleBlips(turretAuto ? 2 : 1);
         }
@@ -629,7 +631,20 @@ public class MainTurretTeleOp extends OpMode {
             }
             wanted = manualDegrees;
         }
-        turret.aim(wanted, now);
+        if (turret.continuous != null && !turretAuto) {
+            if (stick != 0) crCentering = false;
+            else if (stickClicked) crCentering = true;
+            if (crCentering) {
+                turret.aim(0, now);
+                if (Math.abs(turret.estimate()) <= LOCKED_DEGREES) crCentering = false;
+            } else {
+                turret.drive(-stick, now);
+            }
+        } else if (turret.continuous != null && !tracking) {
+            turret.drive(0, now);
+        } else {
+            turret.aim(wanted, now);
+        }
         // Start manual control or hold from the most recent command when tracking stops.
         if (tracking) manualDegrees = turret.commanded();
 
@@ -643,9 +658,10 @@ public class MainTurretTeleOp extends OpMode {
         wasOutOfReach = outOfReach;
 
         String fault = turret.fault();
-        telemetry.addData("TURRET", fault == null
-                ? turretStatus(tracking ? hiveTurretDegrees(0, now) : Double.NaN, outOfReach, now)
-                : "OFF: " + fault);
+        String setup = turret.status();
+        telemetry.addData("TURRET", fault != null ? "OFF: " + fault
+                : setup != null ? setup
+                : turretStatus(tracking ? hiveTurretDegrees(0, now) : Double.NaN, outOfReach, now));
         if (turretAngle0 != null && Double.isFinite(turret.estimate())) {
             telemetry.addData("Measured turret angle", describeAngle(turret.estimate()));
         }
@@ -802,11 +818,22 @@ public class MainTurretTeleOp extends OpMode {
         }
 
         void stop() {
-            if (continuous != null) continuous.stop();
+            if (continuous != null) continuous.finish();
         }
 
         String fault() {
             return continuous == null ? null : continuous.fault();
+        }
+
+        /** What the angle reader needs before the turret can start. */
+        String status() {
+            return continuous == null ? null : continuous.status();
+        }
+
+        /** Stick-driven: the turret follows the driver instead of holding a target. */
+        void drive(double stick, long now) {
+            continuous.drive(stick, now);
+            estimate = continuous.angle();
         }
 
         /** Points the turret at this angle, or as close as its limits and top speed allow. */

@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.FinalTeleOp;
 
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.AnalogInput;
@@ -11,6 +12,7 @@ import com.qualcomm.robotcore.hardware.PwmControl;
  * the analog reader before and after to /sdcard/FIRST/turret_spin_test.txt. Watch which
  * way the turret turns and report it.
  */
+@Disabled
 @TeleOp(name = "TURRET SPIN TEST", group = "TeamCode")
 public class TurretSpinTest extends LinearOpMode {
     private static final String OUT_PATH = "/storage/emulated/0/FIRST/turret_spin_test.txt";
