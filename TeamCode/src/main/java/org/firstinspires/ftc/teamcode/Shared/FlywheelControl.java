@@ -70,7 +70,7 @@ public final class FlywheelControl {
      * Which way "forwards" (shooting) is. Defined once here so teleop and autonomous can never
      * disagree again. If the wheels spin the wrong way on the robot, flip this one line.
      */
-    public static final DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.FORWARD;
+    public static final DcMotorSimple.Direction DIRECTION = DcMotorSimple.Direction.REVERSE;
 
     // ---- gains. F = 1.0 means "exactly the theoretical feedforward". P is power per 1000
     // ticks/s of error, I is power per 1000 ticks/s of error held for one second.

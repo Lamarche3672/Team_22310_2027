@@ -147,7 +147,7 @@ public class MainTurretTeleOp extends OpMode {
     private int restartsHandled;
 
     // Turret state from one loop to the next.
-    private boolean turretAuto;
+    private boolean turretAuto, stickArmed;
     private boolean centering;
     private boolean yWasDown;
     private boolean stickButtonWasDown;
@@ -212,8 +212,11 @@ public class MainTurretTeleOp extends OpMode {
                     || hardwareMap.tryGet(CRServo.class, SERVO_2_NAME) != null) {
                 throw new IllegalArgumentException("second Axon needs paired calibration");
             }
-            turret = new TurretAxis(hardwareMap.tryGet(Servo.class, SERVO_1_NAME),
-                    hardwareMap.tryGet(CRServo.class, SERVO_1_NAME), turretAngle0);
+            if (hardwareMap.tryGet(Servo.class, SERVO_1_NAME) != null) {
+                throw new IllegalArgumentException("MINI MK2 now needs Continuous Rotation Servo config");
+            }
+            turret = TurretAxis.onHub(hardwareMap.tryGet(CRServo.class, SERVO_1_NAME),
+                    turretAngle0, hardwareMap.get(LynxModule.class,"Expansion Hub 2"));
         } catch (RuntimeException e) {
             problems += "TURRET OFF: " + e.getMessage() + "\n";
         }
@@ -272,8 +275,8 @@ public class MainTurretTeleOp extends OpMode {
         telemetry.addLine("Keep robot STILL during calibration; wait for Pinpoint READY.");
         if (shooterOk) telemetry.addLine(shooter.describeSpeeds());
         if (turret != null) {
-            telemetry.addData("Turret", "%s / MANUAL, %.0f left / %.0f right. Start straight ahead.",
-                    turret.mode(), TurretMotion.LEFT, -TurretMotion.RIGHT);
+            telemetry.addData("Turret", turret.motion.fullRotation()
+                    ? "CR / MANUAL / full rotation" : "Servo / MANUAL / start straight ahead");
         }
         if (turretAngle0 != null) telemetry.addData("Turret analog 0 (V)", "%.3f", TurretAxis.voltage(turretAngle0));
         if (turretAngle1 != null) telemetry.addData("Turret analog 1 (V)", "%.3f", TurretAxis.voltage(turretAngle1));
@@ -295,7 +298,7 @@ public class MainTurretTeleOp extends OpMode {
 
     @Override
     public void start() {
-        turretAuto = centering = false;
+        turretAuto = centering = stickArmed = false;
         yWasDown = gamepad1.y;
         stickButtonWasDown = gamepad1.right_stick_button;
         nudgeDegrees = 0;
@@ -559,7 +562,12 @@ public class MainTurretTeleOp extends OpMode {
     // ------------------------------------------------------------------ turret buttons
 
     private void runTurret(double dt, long now) {
-        if (gamepad1.y && !gamepad1.start && !yWasDown) {
+        if (!turret.motion.ready || turret.motion.fault!=null || turret.motion.checkingIdle()) stickArmed = false;
+        else if (Math.abs(gamepad1.right_stick_x)<=.15 && Math.abs(gamepad1.right_stick_y)<=.15
+                && !gamepad1.right_stick_button && !gamepad1.y) stickArmed = true;
+        boolean enabled = stickArmed;
+        if (!enabled) turretAuto = centering = false;
+        if (enabled && gamepad1.y && !gamepad1.start && !yWasDown) {
             turretAuto = !turretAuto;
             centering = false;
             gamepad1.rumbleBlips(turretAuto ? 2 : 1);
@@ -583,11 +591,14 @@ public class MainTurretTeleOp extends OpMode {
             }
         } else {
             if (stick != 0) centering = false;
-            else if (click) centering = true;
+            else if (enabled && click) centering = true;
             if (centering) wanted = 0;
         }
-        turret.update(wanted, turretAuto ? 0 : -stick, now);
+        boolean retry = click && turret.motion.retryReady && Math.abs(gamepad1.right_stick_x)<=.15
+                && Math.abs(gamepad1.right_stick_y)<=.15 && !gamepad1.y && !gamepad1.start;
+        turret.update(wanted, turretAuto || !enabled ? 0 : -stick, now, retry);
         TurretMotion motion = turret.motion;
+        if (motion.checkingIdle()) stickArmed = turretAuto = centering = false;
         if (centering && motion.settled(now)) centering = false;
 
         int outOfReach = turretAuto && motion.ready ? motion.outOfReach : 0;
@@ -596,8 +607,16 @@ public class MainTurretTeleOp extends OpMode {
             outOfReachBuzzNanos = now;
         }
         wasOutOfReach = outOfReach;
-        String status = motion.fault != null ? "OFF: " + motion.fault
-                : !motion.ready ? "Waiting for steady feedback"
+        String status = motion.retryReady ? "OFF: if clear, click centered right stick once to recheck neutral"
+                : motion.watchNeutral ? "OFF: checking for movement"
+                : motion.fault != null ? "OFF: " + motion.fault
+                : turret.checkingBaseline() ? "Output off, checking sensor"
+                : motion.checkingIdle() ? "PWM off, checking sensor. Release stick and Y"
+                : !motion.ready ? "Checking neutral"
+                : !stickArmed ? "Release right stick and Y for MANUAL"
+                : motion.blockedSide != 0 ? (motion.blockedSide>0 ? "Left blocked. Move right" : "Right blocked. Move left")
+                : motion.parked && !turretAuto && !centering ? "MANUAL: idle, PWM off. Right stick to turn"
+                : motion.fastSweep ? "MANUAL: fast sweep"
                 : centering ? "MANUAL: centering"
                 : turretStatus(Double.isFinite(wanted) ? hiveTurretDegrees(0, now) : Double.NaN, outOfReach, now);
         telemetry.addData("TURRET", turret.mode() + " / " + status);
@@ -605,6 +624,7 @@ public class MainTurretTeleOp extends OpMode {
         if (turretAngle1 != null) telemetry.addData("Turret analog 1 (V)", "%.3f", TurretAxis.voltage(turretAngle1));
         if (motion.ready) {
             telemetry.addData("Measured angle", describeAngle(motion.angle));
+            if (motion.fullRotation()) telemetry.addData("Net turns", "%.2f", motion.rotation/360);
             if (Double.isFinite(wanted)) telemetry.addData("Turret target", describeAngle(motion.target));
             if (turretAuto) telemetry.addData("Nudge (+right)", "%.1f", nudgeDegrees);
         }
@@ -635,7 +655,7 @@ public class MainTurretTeleOp extends OpMode {
         String howFar = Double.isFinite(distance) ? String.format(", %.0f in%s", distance, hive.distanceIsSure(robotX, robotY) ? "" : " (guess)") : "";
         double wantedNow = TurretMotion.wrap(hiveNowDegrees - TURRET_AIM_OFFSET_DEGREES - nudgeDegrees);
         double toGo = Math.abs(TurretMotion.wrap(wantedNow - turret.estimate()));
-        boolean reachableNow = wantedNow <= TurretMotion.LEFT + LOCKED_DEGREES && wantedNow >= TurretMotion.RIGHT - LOCKED_DEGREES;
+        boolean reachableNow = turret.motion.fullRotation() || wantedNow <= TurretMotion.LEFT + LOCKED_DEGREES && wantedNow >= TurretMotion.RIGHT - LOCKED_DEGREES;
         return (turret.motion.settled(now) && toGo <= LOCKED_DEGREES && reachableNow ? "LOCKED" : String.format("turning, %.0f deg to go", toGo))
                 + " (" + source + howFar + ")";
     }
