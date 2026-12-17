@@ -4,6 +4,7 @@ RIGHT TRIGGER: Intake + index together: pollen are carried up and wait at the ga
 LEFT TRIGGER: Spit everything out (intake, index and shooter run backwards, gate open)
 RIGHT BUMPER (hold): Spin up the shooter
 LEFT BUMPER (hold): Shoot: gate opens, intake + index push pollen into the shooter
+LEFT STICK BUTTON: after START, click with centered sticks to begin the neutral check
 Y: Turret AUTO / MANUAL (starts in MANUAL)
 RIGHT STICK left/right: AUTO = nudge the aim left / right (kept for the match). MANUAL = turn the turret
 RIGHT STICK BUTTON: AUTO = nudge back to 0. MANUAL = turret straight ahead
@@ -276,7 +277,7 @@ public class MainTurretTeleOp extends OpMode {
         if (shooterOk) telemetry.addLine(shooter.describeSpeeds());
         if (turret != null) {
             telemetry.addData("Turret", turret.motion.fullRotation()
-                    ? "CR / MANUAL / full rotation" : "Servo / MANUAL / start straight ahead");
+                    ? "CR / START leaves turret off" : "Servo / MANUAL / start straight ahead");
         }
         if (turretAngle0 != null) telemetry.addData("Turret analog 0 (V)", "%.3f", TurretAxis.voltage(turretAngle0));
         if (turretAngle1 != null) telemetry.addData("Turret analog 1 (V)", "%.3f", TurretAxis.voltage(turretAngle1));
@@ -302,7 +303,7 @@ public class MainTurretTeleOp extends OpMode {
         yWasDown = gamepad1.y;
         stickButtonWasDown = gamepad1.right_stick_button;
         nudgeDegrees = 0;
-        if (turret != null) turret.start();
+        if (turret != null) turret.standby();
         // Tell the driver straight away if field-centric is not available.
         if (!drive.isFieldRelative()) {
             gamepad2.rumble(800);
@@ -562,6 +563,14 @@ public class MainTurretTeleOp extends OpMode {
     // ------------------------------------------------------------------ turret buttons
 
     private void runTurret(double dt, long now) {
+        if (turret.waitingForArm()) {
+            turret.armInput(now, gamepad1.left_stick_button,
+                    Math.abs(gamepad1.right_stick_x)<=.15 && Math.abs(gamepad1.right_stick_y)<=.15
+                    && Math.abs(gamepad1.left_stick_x)<=.15 && Math.abs(gamepad1.left_stick_y)<=.15
+                    && !gamepad1.y && !gamepad1.start && !gamepad1.right_stick_button
+                    && !gamepad1.left_bumper && !gamepad1.right_bumper
+                    && gamepad1.left_trigger<=.1 && gamepad1.right_trigger<=.1);
+        }
         if (!turret.motion.ready || turret.motion.fault!=null || turret.motion.checkingIdle()) stickArmed = false;
         else if (Math.abs(gamepad1.right_stick_x)<=.15 && Math.abs(gamepad1.right_stick_y)<=.15
                 && !gamepad1.right_stick_button && !gamepad1.y) stickArmed = true;
@@ -610,6 +619,7 @@ public class MainTurretTeleOp extends OpMode {
         String status = motion.retryReady ? "OFF: if clear, click centered right stick once to recheck neutral"
                 : motion.watchNeutral ? "OFF: checking for movement"
                 : motion.fault != null ? "OFF: " + motion.fault
+                : turret.waitingForArm() ? "OFF: clear turret, center sticks, click GP1 LEFT stick for neutral check"
                 : turret.checkingBaseline() ? "Output off, checking sensor"
                 : motion.checkingIdle() ? "PWM off, checking sensor. Release stick and Y"
                 : !motion.ready ? "Checking neutral"

@@ -15,7 +15,9 @@ final class TurretMotion {
     private long fastUntil;
     boolean fastSweep, verifiedStep;
     private long resetCheckSince;
-    boolean checkingReset() { return resetCheckSince != 0; }
+    private boolean mixedReset;
+    private double crossingCandidate = Double.NaN;
+    boolean checkingReset() { return resetCheckSince != 0 || Double.isFinite(crossingCandidate); }
     private final long[] sweepTimes = new long[8];
     private final double[] sweepAngles = new double[8];
     private int sweepSamples, nextSample;
@@ -234,16 +236,28 @@ final class TurretMotion {
         // One out-of-sequence sample occasionally arrives as the voltage
         // rolls over. Neutral for that frame. Require the very next sample
         // to confirm the crossing from the last trusted angle.
-        if (checkingReset()) {
+        if (Double.isFinite(crossingCandidate)) {
+            // A mid-scale sample between rails needs a second coherent reading.
+            double step = wrap(sample-crossingCandidate)*lastSign;
+            crossingCandidate = Double.NaN;
+            if (!Double.isFinite(step) || elapsed<=0 || elapsed>40_000_000L
+                    || step<=0 || step>5+FAST_RATE*elapsed/1e9) {
+                fail("unconfirmed sensor reset");
+                return;
+            }
+        }
+        if (resetCheckSince!=0) {
             long total = now-resetCheckSince;
             resetCheckSince = 0;
             boolean across = lastSign>0 ? volts<.30 : volts>3.0;
             double advance=wrap(sample-angle)*lastSign;
             if (!across || !Double.isFinite(sample) || elapsed<=0 || total>55_000_000L
-                    || advance<=0 || advance>Math.min(32,5+FAST_RATE*total/1e9)) {
+                    || advance<=0 || advance>Math.min(32,(mixedReset?18:5)+FAST_RATE*total/1e9)) {
                 fail("unconfirmed sensor reset");
                 return;
             }
+            if (mixedReset) crossingCandidate = sample;
+            mixedReset = false;
             elapsed = total;
         }
         if (!Double.isFinite(sample)) {
@@ -289,9 +303,15 @@ final class TurretMotion {
         }
         if (Math.abs(delta)>limit) {
             boolean atReset = lastSign>0 ? lastGoodV>3.17 && volts>2.80 : lastGoodV<.13 && volts<.50;
+            boolean reverseGlitch = atReset && delta*lastSign<0 && Math.abs(delta)<=40;
+            // A conversion spanning the voltage reset can land between the rails.
+            // Ignore it only at the end of a verified full-stick sweep.
+            boolean mixed = (lastSign>0 ? lastGoodV>3.22 : lastGoodV<.08)
+                    && volts>=.5 && volts<=2.80 && delta*lastSign>40;
             if (continuous && now<fastUntil && now-lastDrive==elapsed && elapsed<=25_000_000L
-                    && atReset && delta*lastSign<0 && Math.abs(delta)<=40 && rate*lastSign>180
+                    && (reverseGlitch || mixed) && rate*lastSign>180
                     && sweepSamples>=2 && !Double.isFinite(requested) && stick*lastSign>.75) {
+                mixedReset = mixed;
                 resetCheckSince = now-elapsed;
                 sweepSamples = 0;
                 lockedSince = 0;
@@ -320,6 +340,7 @@ final class TurretMotion {
         double velocity = crossedReset ? clip(delta/dt,-400,400) : delta/dt;
         rate += (velocity - rate) * dt / (0.055 + dt);
         angle = sample;
+        if (Double.isFinite(crossingCandidate)) return;
         if (!continuous && Math.abs(angle) >= 89) {
             fail("angle past travel margin");
             return;

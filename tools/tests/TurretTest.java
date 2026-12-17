@@ -510,7 +510,85 @@ public final class TurretTest {
         System.out.println("Reset outlier both ways, unconfirmed, lost, delayed, release and reverse passed");
     }
 
+    static void mixedReset() {
+        // 0.051 -> 2.170 -> 3.100 -> 3.058 V on the third crossing of a fast right turn.
+        for(int side:new int[]{-1,1}) for(int test=0;test<10;test++) {
+            TurretMotion m = new TurretMotion(true);
+            long t=0;
+            m.start(t);
+            double origin=TurretMotion.continuousDegrees(side<0?.051:3.249)-side*180;
+            for(int i=0;i<20;i++) m.update(t+=20_000_000L,fullVolts(origin),NONE,0);
+            for(int i=1;i<=36;i++) m.update(t+=14_000_000L,fullVolts(origin+side*i*5),NONE,side);
+            double at=m.rotation;
+            m.update(t+=12_670_000L,side<0?2.170:1.130,NONE,side);
+            check(m.checkingReset() && m.power==0 && at==m.rotation,"pause at mixed voltage");
+            double across=test==1?2.17:test==2?0:test==3?2.96:3.10;
+            m.update(t+=(test==4?50_000_000L:14_660_000L),side<0?across:3.3-across,NONE,side);
+            check(m.power==0,"second reading neutral");
+            if(test>=1 && test<=4) {
+                check(m.fault!=null,"bad first confirmation");
+                continue;
+            }
+            check(m.fault==null && m.checkingReset() && m.crossedReset,"confirm across reset");
+            double next=test==5?3.15:test==6?Double.NaN:3.058;
+            m.update(t+=(test==7?60_000_000L:29_300_000L),side<0?next:3.3-next,NONE,test==8?0:test==9?-side:side);
+            if(test>=5 && test<=7) check(m.fault!=null && m.power==0,"bad second confirmation");
+            else {
+                check(m.fault==null && !m.checkingReset() && Math.abs((m.rotation-at)*side-31.36)<.15,"valid reset");
+                check(test==0 ? m.power*side>0 && !m.fastSweep : m.power==0,"release or reverse");
+            }
+        }
+        System.out.println("Mixed reset, both directions, delayed, invalid, release and reversal passed");
+    }
+
+    static void disarmedStart() {
+        for(int scenario=0;scenario<6;scenario++) {
+            Fake f=new Fake();
+            double[] v={2.881};
+            AnalogInput input=new AnalogInput(null,0) {
+                @Override public double getVoltage() { return v[0]; }
+            };
+            Properties p=new Properties();
+            p.setProperty("neutralUs","1500");
+            p.setProperty("leftSign","1");
+            int n=scenario;
+            TurretAxis a=new TurretAxis(null,f.device(CRServo.class),input,p,new TurretAxis.OffCheck(){
+                public boolean disabled(){return !f.enabled && n!=4;}
+                public boolean neutral(int pulse){return n!=3 && f.enabled && pulse==1500;}
+            });
+            a.standby();
+            long t=System.nanoTime();
+            for(int i=0;i<150;i++) {
+                a.armInput(t,true,true);
+                a.update(0,1,t+=20_000_000L);
+            }
+            a.armInput(t,false,true);
+            a.armInput(t,true,false);
+            a.armInput(t,true,true);
+            check(f.writes==0 && !f.enabled,"no startup pulse or held button");
+            if(scenario==1) a.stop();
+            a.armInput(t,false,true);
+            a.armInput(t,true,true);
+            for(int i=0;i<60;i++) {
+                if(scenario==2 && i>=15) v[0]=2.827;
+                a.update(NONE,0,t+=20_000_000L);
+            }
+            if(scenario==1 || scenario==4) check(f.writes==0,"stop or unverified output");
+            else if(scenario==2 || scenario==3) check(!f.enabled && a.motion.fault!=null,"startup lock");
+            else check(a.motion.ready && !f.enabled && f.command==1500,"neutral verified and idle");
+            if(scenario==5) {
+                a.update(NONE,1,t+=20_000_000L);
+                check(f.enabled && f.command>1500,"fresh control");
+                a.stop();
+                check(!f.enabled && f.command==1500,"brake before shutdown");
+            }
+        }
+        System.out.println("Disarmed start, deliberate click, STOP, readback and neutral drift passed");
+    }
+
     public static void main(String[] args) {
+        mixedReset();
+        disarmedStart();
         resetOutlier();
         passiveStart();
         fastFeedback();

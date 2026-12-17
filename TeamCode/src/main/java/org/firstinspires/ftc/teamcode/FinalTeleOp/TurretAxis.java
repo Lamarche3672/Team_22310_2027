@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.FinalTeleOp;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.lynx.LynxNackException;
 import com.qualcomm.hardware.lynx.commands.core.LynxGetServoEnableCommand;
+import com.qualcomm.hardware.lynx.commands.core.LynxGetServoPulseWidthCommand;
 import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -38,21 +39,31 @@ final class TurretAxis {
     private long lastSample, faultTime;
     private int rows;
     private boolean outputOff;
-    interface OffCheck { boolean disabled(); }
+    private boolean waiting, released, driveCommanded;
+    interface OffCheck {
+        boolean disabled();
+        default boolean neutral(int pulse) { return true; }
+    }
     private final OffCheck checkOff;
 
     static TurretAxis onHub(CRServo servo, AnalogInput sensor, LynxModule hub) {
         if (servo==null || servo.getPortNumber()!=0 || hub.getModuleAddress()!=2 ||
                 !hub.getConnectionInfo().equals(servo.getController().getConnectionInfo()))
             throw new IllegalArgumentException("Check Expansion Hub 2, servo 0");
-        return new TurretAxis(null,servo,sensor,readCalibration(),()->{
-            try {
-                return !new LynxGetServoEnableCommand(hub,0).sendReceive().isEnabled();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
-            } catch (LynxNackException e) {
-                return false;
+        return new TurretAxis(null,servo,sensor,readCalibration(),new OffCheck() {
+            @Override public boolean disabled() { return matches(0); }
+            @Override public boolean neutral(int pulse) { return matches(pulse); }
+            private boolean matches(int pulse) {
+                try {
+                    boolean on = new LynxGetServoEnableCommand(hub,0).sendReceive().isEnabled();
+                    if (pulse==0) return !on;
+                    return on && new LynxGetServoPulseWidthCommand(hub,0).sendReceive().getPulseWidth()==pulse;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                } catch (LynxNackException | RuntimeException e) {
+                    return false;
+                }
             }
         });
     }
@@ -112,8 +123,47 @@ final class TurretAxis {
         return cr == null ? "Servo" : "CR";
     }
 
-    void start() {
-        if (stopped || active || baseline || motion.fault != null) return;
+    // START alone may never wake a CR servo. Require a new centered click.
+    void standby() {
+        if (stopped || active || baseline || waiting || motion.fault!=null) return;
+        if (cr==null) { start(); return; }
+        if (!checkOff.disabled()) {
+            motion.fail("PWM off unconfirmed - STOP");
+            return;
+        }
+        openLog();
+        waiting = true;
+        released = false;
+    }
+
+    boolean waitingForArm() { return waiting; }
+
+    void armInput(long now, boolean pressed, boolean centered) {
+        if (!waiting || stopped || motion.fault!=null) return;
+        boolean fresh = released && pressed && centered;
+        released = !pressed && centered;
+        if (fresh) {
+            waiting = false;
+            start(now);
+        }
+    }
+
+    void start() { start(System.nanoTime()); }
+
+    private void start(long now) {
+        if (stopped || active || baseline || waiting || motion.fault != null) return;
+        if (log==null) openLog();
+        if (cr != null) {
+            baseline = true;
+            baselineStart = now;
+            return;
+        }
+        active = true;
+        motion.start(now);
+        send();
+    }
+
+    private void openLog() {
         try {
             File current = new File("/storage/emulated/0/FIRST/turret_log.csv");
             if (current.isFile() && !current.renameTo(new File(current.getParentFile(), "turret_previous.csv"))) {
@@ -124,14 +174,6 @@ final class TurretAxis {
         } catch (IOException | SecurityException unavailable) {
             log = null;
         }
-        if (cr != null) {
-            baseline = true;
-            baselineStart = System.nanoTime();
-            return;
-        }
-        active = true;
-        motion.start(System.nanoTime());
-        send();
     }
 
     boolean checkingBaseline() { return baseline; }
@@ -157,7 +199,16 @@ final class TurretAxis {
         motion.start(now);
         motion.update(now, volts, Double.NaN, 0);
         active = true;
+        sendNeutralCheck();
+    }
+
+    private void sendNeutralCheck() {
         send();
+        if (active && motion.fault==null && !checkOff.neutral((int)crPulse())) {
+            motion.watchNeutral=false;
+            motion.fail("Hub neutral unconfirmed");
+            disable();
+        }
     }
 
     void update(double target, double stick, long now) {
@@ -167,6 +218,7 @@ final class TurretAxis {
     void update(double target, double stick, long now, boolean retryClick) {
         if (stopped) return;
         double previousV = lastSample==0 ? Double.NaN : volts;
+        if (waiting) volts = voltage(reader);
         boolean retry = false;
         if (!active && motion.fault != null && log != null && !motion.watchNeutral) {
             if (now-faultTime > 1_000_000_000L) closeLog();
@@ -178,7 +230,7 @@ final class TurretAxis {
             if (retry) {
                 active = true;
                 faultTime = 0;
-                send();
+                sendNeutralCheck();
             }
         }
         boolean wasOff = outputOff;
@@ -199,16 +251,16 @@ final class TurretAxis {
                 || (motion.power!=0 && (volts<.30 || volts>3.0));
         boolean off = motion.fault != null && !active;
         if (off && faultTime==0) faultTime=now;
-        if (log != null && rows < 40000 && (wasOff!=outputOff || motion.checkingIdle() || now-lastLog>=50_000_000L || !motion.ready && !motion.retryReady || nearReset
+        if (log != null && rows < 40000 && (wasOff!=outputOff || motion.checkingIdle() || now-lastLog>=50_000_000L || !waiting && !motion.ready && !motion.retryReady || nearReset
                 || motion.fastSweep || motion.verifiedStep || motion.checkingReset())) {
             lastLog = now;
             lastVolts = volts;
             log.printf(Locale.US, "%d,%.4f,%.2f,%.2f,%.3f,%.1f,%s,%s,%.3f,%d,%.2f,%.4f,%.2f,%s%n",
-                    now / 1_000_000L, volts, (off || baseline) && cr!=null ? TurretMotion.continuousDegrees(volts) : motion.angle,
+                    now / 1_000_000L, volts, (off || baseline || waiting) && cr!=null ? TurretMotion.continuousDegrees(volts) : motion.angle,
                     motion.target, motion.power,
-                    off || outputOff || baseline ? 0 : cr == null ? motion.positionUs : crPulse(), mode(), motion.fault == null ? "" : motion.fault,
+                    off || outputOff || baseline || waiting ? 0 : cr == null ? motion.positionUs : crPulse(), mode(), motion.fault == null ? "" : motion.fault,
                     stick, motion.blockedSide, motion.rotation, previousV, intervalMs,
-                    baseline ? "before PWM" : sampling && active ? "first neutral" :
+                    waiting ? "disarmed" : baseline ? "before PWM" : sampling && active ? "first neutral" :
                     retry ? "neutral recheck" : motion.retryReady ? "off stable" : motion.watchNeutral ? "off watching"
                             : off ? "disabled" : motion.checkingIdle() ? "idle check" : outputOff ? "idle PWM off"
                             : motion.crossedReset ? "wrap" : motion.blockedSide!=0 ? "blocked"
@@ -238,7 +290,9 @@ final class TurretAxis {
             }
             if (cr != null) {
                 outputOff = false;
+                if (motion.power!=0) driveCommanded=true;
                 pwm.setPulseWidth(crPulse());
+                driveCommanded=motion.power!=0;
             }
             else servo.setPosition((Math.round(motion.positionUs) - 500) / 2000.0);
         } catch (RuntimeException failure) {
@@ -250,11 +304,18 @@ final class TurretAxis {
     private void disable() {
         if (!active) return;
         if (outputOff && motion.parked) { active=false; return; }
-        if (cr != null && !outputOff) {
+        if (cr != null && !outputOff && driveCommanded) {
             try { pwm.setPulseWidth(neutralUs); } catch (RuntimeException ignored) { /* still disable PWM */ }
         }
         try {
+            driveCommanded=false;
             pwm.setPwmDisable();
+            if (cr!=null && !checkOff.disabled()) {
+                motion.watchNeutral = motion.retryReady = false;
+                motion.fail("PWM off unconfirmed - STOP");
+                motion.fault = "PWM off unconfirmed - STOP";
+                return;
+            }
             active = false;
         } catch (RuntimeException unavailable) {
             motion.watchNeutral = false;
@@ -265,6 +326,7 @@ final class TurretAxis {
 
     void stop() {
         stopped = true;
+        waiting = false;
         baseline = false;
         disable();
         closeLog();
